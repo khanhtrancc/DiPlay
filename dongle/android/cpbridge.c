@@ -144,8 +144,10 @@ static void configure_ncm_interface(void) {
     if (n <= 1) { LOG("no NCM interface name"); return; }
     ncm_name[strcspn(ncm_name, "\n")] = 0;
     shell("ip link set %s up");
-    // Packet capture for debugging; ends by itself.
-    shell("timeout 40 tcpdump -i %s -n -U -w /data/local/tmp/cp.pcap >/dev/null 2>&1 &");
+    // Packet capture for debugging; ends by itself. Off by default so the in-app build does not
+    // spam /data/local/tmp; set CPBRIDGE_PCAP=1 to turn it on.
+    if (getenv("CPBRIDGE_PCAP"))
+        shell("timeout 40 tcpdump -i %s -n -U -w /data/local/tmp/cp.pcap >/dev/null 2>&1 &");
     usleep(200000);
     shell("echo 1 > /proc/sys/net/ipv6/conf/%s/keep_addr_on_down");
     ensure_ncm_address();

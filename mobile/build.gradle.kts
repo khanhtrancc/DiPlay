@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -75,6 +77,82 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
+
+// Builds the native cpbridge helper (dongle/android/cpbridge.c) into the debug assets, so the
+// rooted-phone dongle mode can ship it inside the APK instead of a hand-pushed /data/local/tmp copy.
+// Best effort: when no NDK is found (e.g. a CI host without the NDK) it logs and skips, and the
+// debug APK simply builds without the helper. The app reports a clear error if it is then missing.
+val cpbridgeAbi = "arm64-v8a"
+val cpbridgeSource = rootProject.file("dongle/android/cpbridge.c")
+val cpbridgeOutput = layout.projectDirectory.file("src/debug/assets/dongle/cpbridge-$cpbridgeAbi")
+val cpbridgeNdkHome: String? = providers.environmentVariable("ANDROID_NDK_HOME").orNull
+    ?: providers.environmentVariable("ANDROID_NDK_ROOT").orNull
+val cpbridgeSdkDir: String? = providers.environmentVariable("ANDROID_HOME").orNull
+    ?: providers.environmentVariable("ANDROID_SDK_ROOT").orNull
+    ?: rootProject.file("local.properties").takeIf { it.isFile }?.let { lp ->
+        Properties().apply { lp.inputStream().use { load(it) } }.getProperty("sdk.dir")
+    }
+val cpbridgeHostIsWindows = org.gradle.internal.os.OperatingSystem.current().isWindows
+val cpbridgeHostTag = when {
+    cpbridgeHostIsWindows -> "windows-x86_64"
+    org.gradle.internal.os.OperatingSystem.current().isMacOsX -> "darwin-x86_64"
+    else -> "linux-x86_64"
+}
+val buildCpbridge by tasks.registering {
+    // Hoist everything the action needs into local, serializable values so the stored task action
+    // does not capture the build script (a configuration-cache requirement).
+    val sourceFile = cpbridgeSource
+    val outputFile = cpbridgeOutput.asFile
+    val ndkHome = cpbridgeNdkHome
+    val sdkDir = cpbridgeSdkDir
+    val hostIsWindows = cpbridgeHostIsWindows
+    val hostTag = cpbridgeHostTag
+    group = "build"
+    description = "Compile dongle/android/cpbridge.c into the debug assets (needs the Android NDK)."
+    inputs.file(sourceFile)
+    outputs.file(outputFile)
+    doLast {
+        val exe = if (hostIsWindows) "clang.exe" else "clang"
+        val ndkRoots = buildList {
+            ndkHome?.let { add(File(it)) }
+            sdkDir?.let { sdk ->
+                val ndkDir = File(sdk, "ndk")
+                if (ndkDir.isDirectory) {
+                    ndkDir.listFiles()?.filter { it.isDirectory }?.sortedBy { f -> f.name }?.forEach { add(it) }
+                }
+            }
+        }
+        val clang = ndkRoots.reversed()
+            .map { File(it, "toolchains/llvm/prebuilt/$hostTag/bin/$exe") }
+            .firstOrNull { it.isFile }
+        if (clang == null) {
+            logger.warn("buildCpbridge: no Android NDK clang found; skipping. The dongle mode helper " +
+                "will be absent from the debug APK. Set ANDROID_NDK_HOME to build it.")
+            return@doLast
+        }
+        outputFile.parentFile.mkdirs()
+        val process = ProcessBuilder(
+            clang.absolutePath,
+            "--target=aarch64-linux-android29",
+            "-static", "-O2",
+            "-o", outputFile.absolutePath,
+            sourceFile.absolutePath,
+        ).redirectErrorStream(true).start()
+        val compileLog = process.inputStream.bufferedReader().readText()
+        val code = process.waitFor()
+        if (code != 0) throw GradleException("buildCpbridge: clang failed ($code):\n$compileLog")
+        logger.lifecycle("buildCpbridge: wrote ${outputFile.name}")
+    }
+}
+// Every task that reads the debug assets must run after the helper is written, or Gradle 9 fails
+// the build for an undeclared dependency. That is asset packaging plus the debug lint model/analysis.
+tasks.matching {
+    it.name in setOf(
+        "mergeDebugAssets",
+        "lintAnalyzeDebug",
+        "generateDebugLintReportModel",
+    )
+}.configureEach { dependsOn(buildCpbridge) }
 
 // No implicit import. Only the two explicitly selected local runtime assets are allowed.
 val credentialAssets = files(android.sourceSets.flatMap { source ->
