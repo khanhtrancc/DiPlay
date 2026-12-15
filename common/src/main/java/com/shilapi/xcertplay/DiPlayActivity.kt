@@ -1786,10 +1786,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     bluetoothAutoConnectPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
                 } else if (enabled && DiPlayPreferences.phoneAddress(this) == null) choosePhone()
             }
-            // The dongle mode needs root; it stays listed while selected so the driver can leave it.
+            // The dongle mode is switched on in USB connection; it is listed here only while it is selected.
             val savedConnectionMode = DiPlayPreferences.defaultConnectionMode(this)
-            val dongleOffered = savedConnectionMode == DefaultConnectionMode.DONGLE || dongleSupportCheck(this)
-            val connectionModes = DefaultConnectionMode.entries.filter { it != DefaultConnectionMode.DONGLE || dongleOffered }
+            val connectionModes = DefaultConnectionMode.entries.filter {
+                it != DefaultConnectionMode.DONGLE || savedConnectionMode == DefaultConnectionMode.DONGLE
+            }
             choice(card, getString(R.string.default_connection_mode), connectionModes.map { mode ->
                 when (mode) {
                     DefaultConnectionMode.LAST_USED -> getString(R.string.default_connection_last_used)
@@ -1804,7 +1805,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 // Entering or leaving the dongle mode changes the transport of the next connection.
                 if ((previous == DefaultConnectionMode.DONGLE) != (next == DefaultConnectionMode.DONGLE)) markReconnectNeeded()
             }
-            if (dongleOffered) card.addView(label(getString(R.string.settings_dongle_mode_description), 14, MUTED))
             adbToggle(card, R.string.open_after_the_car_starts,
                 R.string.availability_depends_on_your_head_unit_s_startup_settings,
                 read = { AirPlayPersistence.loadAutoStartOnBoot(this) },
@@ -1857,6 +1857,16 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 if (!AirPlayPersistence.loadWirelessEnabled(this)) markReconnectNeeded()
             }
             card.addView(label(getString(R.string.settings_usb_charging_description), 14, MUTED))
+            // Only on a rooted phone with the helper; kept while on so the driver can turn it off.
+            val dongleOn = DiPlayPreferences.defaultConnectionMode(this) == DefaultConnectionMode.DONGLE
+            if (dongleOn || dongleSupportCheck(this)) {
+                toggle(card, getString(R.string.settings_dongle_mode), getString(R.string.settings_dongle_mode_description), dongleOn) { enabled ->
+                    DiPlayPreferences.saveDongleMode(this, enabled)
+                    markReconnectNeeded()
+                    // The Default connection value above follows the switch.
+                    handler.post { render() }
+                }
+            }
         }
         if (settingsSectionFilter?.contains(SettingsSection.BYD_ADB) != false) bydAdbSettings(content)
         filteredSection(content, SettingsSection.DISPLAY_AND_PERFORMANCE,

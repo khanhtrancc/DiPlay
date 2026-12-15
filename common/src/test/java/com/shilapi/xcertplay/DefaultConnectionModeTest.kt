@@ -145,19 +145,28 @@ class DefaultConnectionModeTest {
         assertFalse(DiPlayPreferences.dongleActive(app))
     }
 
-    @Test fun dongleOptionAppearsOnlyWithRootAndStaysWhileSelected() {
+    @Test fun dongleSwitchInUsbConnectionAppearsOnlyWithRootAndRestoresTheDefault() {
         val dongle = app.getString(R.string.settings_dongle_mode)
         assertTrue(dongle.endsWith(" (experimental)"))
-        assertFalse(dongle in connectionModeOptions(supported = false))
-        val offered = connectionModeOptions(supported = true, select = 3)
-        assertEquals(dongle, offered.last())
+        DiPlayPreferences.saveDefaultConnectionMode(app, DefaultConnectionMode.USB)
+        assertNull(dongleSwitch(supported = false))
+        assertFalse(dongle in connectionModeOptions())
+
+        val switch = dongleSwitch(supported = true)!!
+        assertFalse(switch.isChecked)
+        switch.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
         assertEquals(DefaultConnectionMode.DONGLE, DiPlayPreferences.defaultConnectionMode(app))
-        // A driver who chose it can still leave it after root went away.
-        assertTrue(dongle in connectionModeOptions(supported = false))
+        // While on, Default connection names it, and the switch stays even without root, to turn it off.
+        assertTrue(dongle in connectionModeOptions())
+        val on = dongleSwitch(supported = false)!!
+        assertTrue(on.isChecked)
+        on.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(DefaultConnectionMode.USB, DiPlayPreferences.defaultConnectionMode(app))
     }
 
-    /** Opens the Default connection choice; selects [select] and saves when given, else cancels. */
-    private fun connectionModeOptions(supported: Boolean, select: Int? = null): List<String> {
+    private fun connectionSettings(supported: Boolean): Pair<DiPlayActivity, List<View>> {
         val activity = Robolectric.buildActivity(DiPlayActivity::class.java).get()
         activity.setTheme(android.R.style.Theme_Material_NoActionBar)
         activity.dongleSupportCheck = { supported }
@@ -166,19 +175,24 @@ class DefaultConnectionModeTest {
             .apply { isAccessible = true }.invoke(activity, controls)
         fun descendants(view: View): List<View> = listOf(view) +
             if (view is ViewGroup) (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
-        val button = descendants(controls).filterIsInstance<Button>().single {
+        return activity to descendants(controls)
+    }
+
+    private fun dongleSwitch(supported: Boolean): android.widget.Switch? =
+        connectionSettings(supported).second.filterIsInstance<android.widget.Switch>()
+            .singleOrNull { it.contentDescription == app.getString(R.string.settings_dongle_mode) }
+
+    /** The choices the Default connection dialog offers; cancels it. */
+    private fun connectionModeOptions(): List<String> {
+        val (activity, views) = connectionSettings(supported = true)
+        val button = views.filterIsInstance<Button>().single {
             it.text.toString().startsWith(activity.getString(R.string.default_connection_mode) + " · ")
         }
         button.performClick()
         val dialog = ShadowAlertDialog.getLatestAlertDialog()
         val adapter = dialog.listView.adapter
         val options = (0 until adapter.count).map { adapter.getItem(it).toString() }
-        if (select != null) {
-            dialog.listView.performItemClick(null, select, 0)
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-        } else {
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
-        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         return options
     }

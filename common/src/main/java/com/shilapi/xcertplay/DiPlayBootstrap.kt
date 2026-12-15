@@ -83,6 +83,21 @@ internal object DiPlayPreferences {
      */
     fun dongleActive(context: Context): Boolean =
         defaultConnectionMode(context) == DefaultConnectionMode.DONGLE && DongleRootHost.isSupported(context)
+    /** Turns the dongle mode on, remembering the default it replaces, or off, bringing that default back. */
+    fun saveDongleMode(context: Context, enabled: Boolean) {
+        val current = defaultConnectionMode(context)
+        if (enabled == (current == DefaultConnectionMode.DONGLE)) return
+        val edit = prefs(context).edit()
+        if (enabled) {
+            edit.putString("default_connection_mode_before_dongle", current.key)
+                .putString("default_connection_mode", DefaultConnectionMode.DONGLE.key)
+        } else {
+            val previous = DefaultConnectionMode.fromKey(prefs(context).getString("default_connection_mode_before_dongle", null))
+            edit.putString("default_connection_mode", previous.takeIf { it != DefaultConnectionMode.DONGLE }?.key
+                ?: DefaultConnectionMode.LAST_USED.key)
+        }
+        edit.apply()
+    }
     fun autoConnectWireless(context: Context) =
         defaultConnectionMode(context).wireless(AirPlayPersistence.loadWirelessEnabled(context))
     fun autoConnect(context: Context) = prefs(context).getBoolean("auto_connect", false)
