@@ -1,0 +1,4 @@
+17:48:13.825  test=setconfig args={'test': 'setconfig', 'config': 3}
+17:48:13.862  found 05ac:12a8 bus=2 addr=9 bcdDevice=0x0901
+17:48:13.862  ERROR NotImplementedError: Operation not supported or unimplemented on this platform
+17:48:13.864  log saved to D:\Projects\refs\DiPlay\dongle\results\20261214-174813-setconfig.log

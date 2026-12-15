@@ -153,10 +153,19 @@ class CarPlayMediaEngine(
                         TAG,
                         "screen stream ended type=$type reason=${cause?.message ?: "peer EOF"}",
                     )
+                    // A CarPlay dongle closes the screen stream just before the TEARDOWN that keeps the session,
+                    // so only a stream still in place after the grace period means the session is lost.
+                    if (cause == null) {
+                        try {
+                            Thread.sleep(SCREEN_TEARDOWN_GRACE_MILLIS)
+                        } catch (_: InterruptedException) {
+                            // TEARDOWN closed the stream while it waited.
+                        }
+                    }
                     if (streams.remove(streamKey, screen)) {
                         sink.onScreenStreamActive(type, false)
+                        session.close()
                     }
-                    session.close()
                 }
             },
         )
@@ -662,6 +671,8 @@ class CarPlayMediaEngine(
         type == STREAM_TYPE_MAIN_SCREEN || type == STREAM_TYPE_ALT_SCREEN
 
     internal companion object {
+        private const val SCREEN_TEARDOWN_GRACE_MILLIS = 1_000L
+
         /**
          * Calls and Siri always record. App audio ("default", e.g. a WhatsApp voice note) also carries
          * guidance prompts, so it records only when the iPhone asks for input: an explicit `input` flag,

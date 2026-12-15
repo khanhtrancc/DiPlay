@@ -1,0 +1,47 @@
+17:47:48.568  test=carplay args={'test': 'carplay', 'config': None}
+17:47:48.616  found 05ac:12a8 bus=2 addr=9 bcdDevice=0x0901
+17:47:48.617  0x45 USB mode -> error [Errno 32] Pipe error
+17:47:48.617  0x52 CarPlay configuration request -> error [Errno 32] Pipe error
+17:47:48.618  waiting for re-enumeration (up to 10 s)
+17:47:50.145  found 05ac:12a8 bus=2 addr=9 bcdDevice=0x0901
+17:47:50.146  configurations before=4 after=4
+17:47:50.150    manufacturer='Apple Inc.' product='iPhone' serial='18091ea7<redacted>'
+17:47:50.151    configurations: 4
+17:47:50.151    CONFIG 1: 1 interfaces
+17:47:50.151      IF 0 alt 0: class 0x06 sub 0x01 proto 0x01
+17:47:50.151        EP 0x01 attr=0x02 mps=512
+17:47:50.152        EP 0x81 attr=0x02 mps=512
+17:47:50.152        EP 0x83 attr=0x03 mps=64
+17:47:50.152    CONFIG 2: 3 interfaces
+17:47:50.152      IF 0 alt 0: class 0x01 sub 0x01 proto 0x00
+17:47:50.152      IF 1 alt 0: class 0x01 sub 0x02 proto 0x00
+17:47:50.153      IF 1 alt 1: class 0x01 sub 0x02 proto 0x00
+17:47:50.153        EP 0x81 attr=0x01 mps=192
+17:47:50.153      IF 2 alt 0: class 0x03 sub 0x00 proto 0x00
+17:47:50.154        EP 0x83 attr=0x03 mps=64
+17:47:50.154    CONFIG 3: 2 interfaces
+17:47:50.154      IF 0 alt 0: class 0x06 sub 0x01 proto 0x01
+17:47:50.154        EP 0x01 attr=0x02 mps=512
+17:47:50.154        EP 0x81 attr=0x02 mps=512
+17:47:50.154        EP 0x83 attr=0x03 mps=64
+17:47:50.154      IF 1 alt 0: class 0xff sub 0xfe proto 0x02
+17:47:50.154        EP 0x02 attr=0x02 mps=64
+17:47:50.154        EP 0x82 attr=0x02 mps=64
+17:47:50.154    CONFIG 4: 3 interfaces
+17:47:50.155      IF 0 alt 0: class 0x06 sub 0x01 proto 0x01
+17:47:50.155        EP 0x01 attr=0x02 mps=512
+17:47:50.155        EP 0x81 attr=0x02 mps=512
+17:47:50.155        EP 0x83 attr=0x03 mps=64
+17:47:50.155      IF 1 alt 0: class 0xff sub 0xfe proto 0x02
+17:47:50.155        EP 0x02 attr=0x02 mps=64
+17:47:50.155        EP 0x82 attr=0x02 mps=64
+17:47:50.155      IF 2 alt 0: class 0xff sub 0xfd proto 0x01
+17:47:50.155      IF 2 alt 1: class 0xff sub 0xfd proto 0x01
+17:47:50.155        EP 0x86 attr=0x02 mps=512
+17:47:50.155        EP 0x05 attr=0x02 mps=512
+17:47:50.155      IF 2 alt 2: class 0xff sub 0xfd proto 0x01
+17:47:50.155        EP 0x86 attr=0x02 mps=512
+17:47:50.155        EP 0x05 attr=0x02 mps=512
+17:47:50.155    active configuration: 1
+17:47:50.156  0x45 USB mode -> error [Errno 32] Pipe error
+17:47:50.156  log saved to D:\Projects\refs\DiPlay\dongle\results\20261214-174748-carplay.log

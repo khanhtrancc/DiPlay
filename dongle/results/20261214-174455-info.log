@@ -1,0 +1,41 @@
+17:44:55.599  test=info args={'test': 'info', 'config': None}
+17:44:55.651  found 05ac:12a8 bus=2 addr=7 bcdDevice=0x0901
+17:44:55.651    strings unreadable: The device has no langid (permission issue, no string descriptors supported or device error)
+17:44:55.651    configurations: 4
+17:44:55.652    CONFIG 1: 1 interfaces
+17:44:55.653      IF 0 alt 0: class 0x06 sub 0x01 proto 0x01
+17:44:55.653        EP 0x01 attr=0x02 mps=512
+17:44:55.653        EP 0x81 attr=0x02 mps=512
+17:44:55.653        EP 0x83 attr=0x03 mps=64
+17:44:55.653    CONFIG 2: 3 interfaces
+17:44:55.653      IF 0 alt 0: class 0x01 sub 0x01 proto 0x00
+17:44:55.653      IF 1 alt 0: class 0x01 sub 0x02 proto 0x00
+17:44:55.654      IF 1 alt 1: class 0x01 sub 0x02 proto 0x00
+17:44:55.654        EP 0x81 attr=0x01 mps=192
+17:44:55.654      IF 2 alt 0: class 0x03 sub 0x00 proto 0x00
+17:44:55.654        EP 0x83 attr=0x03 mps=64
+17:44:55.654    CONFIG 3: 2 interfaces
+17:44:55.654      IF 0 alt 0: class 0x06 sub 0x01 proto 0x01
+17:44:55.654        EP 0x01 attr=0x02 mps=512
+17:44:55.655        EP 0x81 attr=0x02 mps=512
+17:44:55.655        EP 0x83 attr=0x03 mps=64
+17:44:55.655      IF 1 alt 0: class 0xff sub 0xfe proto 0x02
+17:44:55.655        EP 0x02 attr=0x02 mps=64
+17:44:55.655        EP 0x82 attr=0x02 mps=64
+17:44:55.655    CONFIG 4: 3 interfaces
+17:44:55.655      IF 0 alt 0: class 0x06 sub 0x01 proto 0x01
+17:44:55.655        EP 0x01 attr=0x02 mps=512
+17:44:55.655        EP 0x81 attr=0x02 mps=512
+17:44:55.655        EP 0x83 attr=0x03 mps=64
+17:44:55.655      IF 1 alt 0: class 0xff sub 0xfe proto 0x02
+17:44:55.655        EP 0x02 attr=0x02 mps=64
+17:44:55.655        EP 0x82 attr=0x02 mps=64
+17:44:55.655      IF 2 alt 0: class 0xff sub 0xfd proto 0x01
+17:44:55.655      IF 2 alt 1: class 0xff sub 0xfd proto 0x01
+17:44:55.655        EP 0x86 attr=0x02 mps=512
+17:44:55.655        EP 0x05 attr=0x02 mps=512
+17:44:55.655      IF 2 alt 2: class 0xff sub 0xfd proto 0x01
+17:44:55.655        EP 0x86 attr=0x02 mps=512
+17:44:55.655        EP 0x05 attr=0x02 mps=512
+17:44:55.655    active configuration unreadable: [Errno 2] Entity not found
+17:44:55.656  log saved to D:\Projects\refs\DiPlay\dongle\results\20261214-174455-info.log

@@ -1,0 +1,5 @@
+17:47:54.791  test=usbmux args={'test': 'usbmux', 'config': 3}
+17:47:54.834  found 05ac:12a8 bus=2 addr=9 bcdDevice=0x0901
+17:47:54.834  using config 3, interface 1
+17:47:54.834  ERROR NotImplementedError: Operation not supported or unimplemented on this platform
+17:47:54.834  log saved to D:\Projects\refs\DiPlay\dongle\results\20261214-174754-usbmux.log

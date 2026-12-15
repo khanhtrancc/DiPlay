@@ -1,0 +1,4 @@
+17:44:56.051  test=mode args={'test': 'mode', 'config': None}
+17:44:56.099  found 05ac:12a8 bus=2 addr=7 bcdDevice=0x0901
+17:44:56.099  0x45 USB mode -> error [Errno 2] Entity not found
+17:44:56.099  log saved to D:\Projects\refs\DiPlay\dongle\results\20261214-174456-mode.log

@@ -1,0 +1,46 @@
+
+=== \\?\USB#ROOT_HUB30#4&3af0ece5&0&0#{f18a0e88-c30c-11d0-8815-00a0c906bed8}
+ port 1: 05ac:12a8 bcdDevice=0x0901 usb=0x0200 class=0x00 mps0=64 configs=4
+  manufacturer='Apple Inc.' product='iPhone' serial='18091ea7<redacted>'
+  CONFIG 1: 1 interfaces, total=39, attr=0xe0, maxpower=500mA 'PTP'
+    IF 0 alt 0: class 0x06(Image/PTP) sub 0x01 proto 0x01 eps=3 'PTP'
+      EP 0x01 OUT BULK mps=512 interval=0
+      EP 0x81 IN  BULK mps=512 interval=0
+      EP 0x83 IN  INT mps=64 interval=10
+  CONFIG 2: 3 interfaces, total=149, attr=0xe0, maxpower=500mA 'iPod USB Interface'
+    IF 0 alt 0: class 0x01(Audio) sub 0x01 proto 0x00 eps=0 'PTP'
+      CS_INTERFACE subtype 0x01: 09240100011e000101
+      CS_INTERFACE subtype 0x02: 0c2402010102020203000000
+      CS_INTERFACE subtype 0x03: 092403020101010100
+    IF 1 alt 0: class 0x01(Audio) sub 0x02 proto 0x00 eps=0 ''
+    IF 1 alt 1: class 0x01(Audio) sub 0x02 proto 0x00 eps=1 ''
+      CS_INTERFACE subtype 0x01: 07240102010100
+      CS_INTERFACE subtype 0x02: 2324020102021009401f00112b00e02e00803e00225600c05d00007d0044ac0080bb00
+      EP 0x81 IN  ISO mps=192 interval=4
+      desc type 0x25: 07250101000000
+    IF 2 alt 0: class 0x03(HID) sub 0x00 proto 0x00 eps=1 'HID Interface'
+      desc type 0x21: 09211101000122d000
+      EP 0x83 IN  INT mps=64 interval=1
+  CONFIG 3: 2 interfaces, total=62, attr=0xe0, maxpower=500mA 'PTP + Apple Mobile Device'
+    IF 0 alt 0: class 0x06(Image/PTP) sub 0x01 proto 0x01 eps=3 'PTP'
+      EP 0x01 OUT BULK mps=512 interval=0
+      EP 0x81 IN  BULK mps=512 interval=0
+      EP 0x83 IN  INT mps=64 interval=10
+    IF 1 alt 0: class 0xff(Vendor) sub 0xfe proto 0x02 eps=2 'Apple USB Multiplexor'
+      EP 0x02 OUT BULK mps=64 interval=0
+      EP 0x82 IN  BULK mps=64 interval=0
+  CONFIG 4: 3 interfaces, total=117, attr=0xc0, maxpower=500mA 'PTP + Apple Mobile Device + Apple USB Ethernet'
+    IF 0 alt 0: class 0x06(Image/PTP) sub 0x01 proto 0x01 eps=3 'PTP'
+      EP 0x01 OUT BULK mps=512 interval=0
+      EP 0x81 IN  BULK mps=512 interval=0
+      EP 0x83 IN  INT mps=64 interval=10
+    IF 1 alt 0: class 0xff(Vendor) sub 0xfe proto 0x02 eps=2 'Apple USB Multiplexor'
+      EP 0x02 OUT BULK mps=64 interval=0
+      EP 0x82 IN  BULK mps=64 interval=0
+    IF 2 alt 0: class 0xff(Vendor) sub 0xfd proto 0x01 eps=0 'Apple USB Multiplexor'
+    IF 2 alt 1: class 0xff(Vendor) sub 0xfd proto 0x01 eps=2 ''
+      EP 0x86 IN  BULK mps=512 interval=0
+      EP 0x05 OUT BULK mps=512 interval=0
+    IF 2 alt 2: class 0xff(Vendor) sub 0xfd proto 0x01 eps=2 ''
+      EP 0x86 IN  BULK mps=512 interval=0
+      EP 0x05 OUT BULK mps=512 interval=0

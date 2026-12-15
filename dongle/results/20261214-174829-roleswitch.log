@@ -1,0 +1,24 @@
+17:48:29.834  test=roleswitch args={'test': 'roleswitch', 'config': None}
+17:48:29.873  found 05ac:12a8 bus=2 addr=9 bcdDevice=0x0901
+17:48:29.874  0x51 role switch -> accepted
+17:48:30.399  t+0.5s dongle ids on PC: none
+17:48:30.920  t+1.0s dongle ids on PC: none
+17:48:31.448  t+1.5s dongle ids on PC: none
+17:48:31.970  t+2.0s dongle ids on PC: none
+17:48:32.494  t+2.5s dongle ids on PC: none
+17:48:33.016  t+3.0s dongle ids on PC: none
+17:48:33.531  t+3.5s dongle ids on PC: none
+17:48:34.048  t+4.0s dongle ids on PC: none
+17:48:34.570  t+4.5s dongle ids on PC: ['05ac:12a8']
+17:48:35.092  t+5.0s dongle ids on PC: ['05ac:12a8']
+17:48:35.616  t+5.5s dongle ids on PC: ['05ac:12a8']
+17:48:36.161  t+6.0s dongle ids on PC: ['05ac:12a8']
+17:48:36.689  t+6.5s dongle ids on PC: ['05ac:12a8']
+17:48:37.206  t+7.0s dongle ids on PC: ['05ac:12a8']
+17:48:37.723  t+7.5s dongle ids on PC: ['05ac:12a8']
+17:48:38.249  t+8.0s dongle ids on PC: ['05ac:12a8']
+17:48:38.774  t+8.5s dongle ids on PC: ['05ac:12a8']
+17:48:39.303  t+9.0s dongle ids on PC: ['05ac:12a8']
+17:48:39.824  t+9.5s dongle ids on PC: ['05ac:12a8']
+17:48:40.336  t+10.0s dongle ids on PC: ['05ac:12a8']
+17:48:40.336  log saved to D:\Projects\refs\DiPlay\dongle\results\20261214-174829-roleswitch.log

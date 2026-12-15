@@ -1,0 +1,41 @@
+17:47:48.164  test=info args={'test': 'info', 'config': None}
+17:47:48.215  found 05ac:12a8 bus=2 addr=9 bcdDevice=0x0901
+17:47:48.219    manufacturer='Apple Inc.' product='iPhone' serial='18091ea7<redacted>'
+17:47:48.220    configurations: 4
+17:47:48.220    CONFIG 1: 1 interfaces
+17:47:48.220      IF 0 alt 0: class 0x06 sub 0x01 proto 0x01
+17:47:48.220        EP 0x01 attr=0x02 mps=512
+17:47:48.220        EP 0x81 attr=0x02 mps=512
+17:47:48.220        EP 0x83 attr=0x03 mps=64
+17:47:48.220    CONFIG 2: 3 interfaces
+17:47:48.220      IF 0 alt 0: class 0x01 sub 0x01 proto 0x00
+17:47:48.220      IF 1 alt 0: class 0x01 sub 0x02 proto 0x00
+17:47:48.221      IF 1 alt 1: class 0x01 sub 0x02 proto 0x00
+17:47:48.221        EP 0x81 attr=0x01 mps=192
+17:47:48.221      IF 2 alt 0: class 0x03 sub 0x00 proto 0x00
+17:47:48.221        EP 0x83 attr=0x03 mps=64
+17:47:48.221    CONFIG 3: 2 interfaces
+17:47:48.221      IF 0 alt 0: class 0x06 sub 0x01 proto 0x01
+17:47:48.221        EP 0x01 attr=0x02 mps=512
+17:47:48.221        EP 0x81 attr=0x02 mps=512
+17:47:48.222        EP 0x83 attr=0x03 mps=64
+17:47:48.222      IF 1 alt 0: class 0xff sub 0xfe proto 0x02
+17:47:48.222        EP 0x02 attr=0x02 mps=64
+17:47:48.222        EP 0x82 attr=0x02 mps=64
+17:47:48.222    CONFIG 4: 3 interfaces
+17:47:48.222      IF 0 alt 0: class 0x06 sub 0x01 proto 0x01
+17:47:48.222        EP 0x01 attr=0x02 mps=512
+17:47:48.222        EP 0x81 attr=0x02 mps=512
+17:47:48.222        EP 0x83 attr=0x03 mps=64
+17:47:48.222      IF 1 alt 0: class 0xff sub 0xfe proto 0x02
+17:47:48.222        EP 0x02 attr=0x02 mps=64
+17:47:48.223        EP 0x82 attr=0x02 mps=64
+17:47:48.223      IF 2 alt 0: class 0xff sub 0xfd proto 0x01
+17:47:48.223      IF 2 alt 1: class 0xff sub 0xfd proto 0x01
+17:47:48.223        EP 0x86 attr=0x02 mps=512
+17:47:48.223        EP 0x05 attr=0x02 mps=512
+17:47:48.223      IF 2 alt 2: class 0xff sub 0xfd proto 0x01
+17:47:48.223        EP 0x86 attr=0x02 mps=512
+17:47:48.223        EP 0x05 attr=0x02 mps=512
+17:47:48.223    active configuration: 1
+17:47:48.223  log saved to D:\Projects\refs\DiPlay\dongle\results\20261214-174748-info.log

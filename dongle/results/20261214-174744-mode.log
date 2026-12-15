@@ -1,0 +1,4 @@
+17:47:44.215  test=mode args={'test': 'mode', 'config': None}
+17:47:44.253  found 05ac:12a8 bus=2 addr=9 bcdDevice=0x0901
+17:47:44.253  0x45 USB mode -> error [Errno 32] Pipe error
+17:47:44.254  log saved to D:\Projects\refs\DiPlay\dongle\results\20261214-174744-mode.log

@@ -1,5 +1,8 @@
 # Dongle CarPlay Integration — Test State
 
+> Tài liệu mới nhất: [dongle/PROTOCOL.md](dongle/PROTOCOL.md) (giao thức) và [dongle/TESTING.md](dongle/TESTING.md) (máy, script, quá trình test).
+> Phần dưới là ghi chép cũ, giữ lại để tham khảo (nhắc tới `g3` đã đổi thành `g2`).
+
 ## What works (proven in logs)
 
 1. **USB role switch (0x51)** — dongle accepts, dwc3 switches to device mode
@@ -12,30 +15,32 @@
 8. **CarPlayStartSession (0x4301)** — sent with `fe80::2`, port 7000, Ed25519 pubkey, sourceVersion `950.7.1`
 9. **iPhone responds** — NowPlayingUpdate (0x5001), RouteGuidanceUpdate (0x5201), PowerUpdate (0xAE01) arrive immediately
 
-## What fails
+## 2026-12-15: video from the real iPhone
 
-- **iAP2 link dies ~16s after CarPlayStartSession** — "iAP2 packet 109 was not acknowledged"
-- **Root cause**: iPhone tries to connect via AirPlay over the NCM network interface to `fe80::2:7000`. No NCM interface was configured and no AirPlay server was listening, so the iPhone gives up and the iAP2 link times out.
+The whole chain works on the rooted Xiaomi (Android 17): iAP2 and MFi through the dongle, AirPlay on the gadget's NCM link, and the iPhone's CarPlay picture on the phone screen.
+Run one attempt with `dongle/run.sh <log-dir>`.
 
-## Next steps to fix
+What blocked it, and the fix:
 
-1. **Configure NCM network interface** — `usb0` appears when gadget is enabled. Needs:
-   ```sh
-   ip link set usb0 up
-   ip -6 addr add fe80::2/64 dev usb0
-   ```
-   cpbridge.c was updated to call `configure_ncm_interface()` on FUNCTIONFS_ENABLE event (already compiled but not tested yet).
+| Symptom | Cause | Fix |
+|---|---|---|
+| iAP2 never gets SYN | The installed app's `CarPlayHostActivity` started on USB attach and took the dongle | `su -c "pm disable com.shihab.diplay.hudtest/com.shilapi.xcertplay.CarPlayHostActivity"` |
+| `mkdir g3: Out of memory` | Xiaomi's gadget driver cannot recreate a removed gadget until reboot | Use the empty gadget `g2`; never `rmdir` it |
+| `cpbridge` stops right after start | `system()` interrupted the FunctionFS read (`EINTR`) | Retry on `EINTR` |
+| AirPlay bind fails `EADDRNOTAVAIL` | The kernel drops `fe80::2` when the NCM link comes up | `keep_addr_on_down` and re-add the address |
+| TCP SYN gets no SYN-ACK | netd keeps the route of `usb0` in table 1000+ifindex | `ip -6 rule add oif usb0 lookup <1000+ifindex>` |
+| Session ends after a few seconds | The dongle closes the screen stream, then sends TEARDOWN, and keeps the session | `CarPlayMediaEngine` waits 1 s for TEARDOWN before it closes the session |
+| `pkill cpbridge` hangs | SIGTERM leaves FunctionFS unbind stuck | `pkill -9` |
+| No audio stream while music plays | The dongle opened none with 48 kHz and no microphone offered | The test activity offers 44.1 kHz and a microphone |
 
-2. **AirPlay server** — DiPlay has a built-in AirPlay server. The test activity needs to either:
-   - Start DiPlay's AirPlay server on port 7000 bound to `fe80::2`, OR
-   - Use a TCP proxy/socat from `fe80::2:7000` to DiPlay's AirPlay server on localhost
+The dongle first shows its own waiting screen, then sets up a second screen stream with the iPhone's CarPlay.
 
-3. **Keep iAP2 link alive** — once AirPlay connects, the iPhone will stream CarPlay video/audio over it. The iAP2 control channel must stay alive for the duration.
+Video and touch work, and the music stream plays on the phone. Not tested yet: microphone, calls, Siri, reconnect, and the Camry TS8 (not rooted, so this gadget path cannot run there).
 
 ## Architecture
 
 ```
-iPhone ←→ Dongle ←USB(0x51 role-switch)→ Android (gadget g3)
+iPhone ←→ Dongle ←USB(0x51 role-switch)→ Android (gadget g2)
                                            ├── FunctionFS (iap2) ←→ cpbridge ←TCP:19876→ DiPlay (iAP2/MFi/CarPlay control)
                                            └── NCM (usb0, fe80::2) ←→ iPhone AirPlay client → DiPlay AirPlay server (port 7000)
 ```
@@ -44,8 +49,8 @@ iPhone ←→ Dongle ←USB(0x51 role-switch)→ Android (gadget g3)
 
 | File | Purpose |
 |------|---------|
-| `cpbridge` | Socket bridge binary (latest: with NCM config on FUNCTIONFS_ENABLE) |
-| `setup.sh` | Creates configfs gadget g3 (iAP2 FunctionFS + CDC-NCM) |
+| `cpbridge` | Socket bridge binary (configures `usb0`, captures `cp.pcap`) |
+| `setup.sh` | Turns the spare configfs gadget g2 into iAP2 FunctionFS + CDC-NCM |
 | `cpswitch` | Old standalone role-switch tool |
 | `cpswitch2` | Old standalone tool with iAP2 detect |
 
@@ -56,13 +61,6 @@ iPhone ←→ Dongle ←USB(0x51 role-switch)→ Android (gadget g3)
 | `mobile/src/debug/java/com/shilapi/xcertplay/dongle/DongleBridgeTestActivity.kt` | Test activity: full iAP2 + MFi + CarPlay control flow |
 | `mobile/src/debug/AndroidManifest.xml` | Registers DongleBridgeTestActivity |
 | `shared/src/main/java/com/shilapi/xcertplay/transport/SocketDuplexByteStream.kt` | TCP socket BlockingDuplexByteStream |
-
-## Source files in scratchpad
-
-| File | Purpose |
-|------|---------|
-| `scratchpad/cpswitch/cpbridge.c` | Bridge source (latest: with `configure_ncm_interface()`) |
-| `scratchpad/cpswitch/setup.sh` | Gadget setup script source |
 
 ## Key DiPlay source files
 
@@ -79,22 +77,12 @@ iPhone ←→ Dongle ←USB(0x51 role-switch)→ Android (gadget g3)
 
 ## Test commands
 
+Push `cpbridge` and `setup.sh` once (see Build commands), unlock the phone, then from Git Bash:
+
 ```sh
-# 1. Clean up old run
-adb shell 'su -c "pkill cpbridge; echo host > /sys/class/usb_role/a600000.ssusb-role-switch/role; echo '' > /config/usb_gadget/g3/UDC"'
-
-# 2. Full cleanup + recreate gadget
-adb shell 'su -c "rm /config/usb_gadget/g3/configs/c.1/f1; rm /config/usb_gadget/g3/configs/c.1/f2; umount /dev/usb-ffs/iap2; rmdir /dev/usb-ffs/iap2; rmdir /dev/usb-ffs; rmdir /config/usb_gadget/g3/configs/c.1/strings/0x409; rmdir /config/usb_gadget/g3/configs/c.1; rmdir /config/usb_gadget/g3/functions/ffs.iap2; rmdir /config/usb_gadget/g3/functions/ncm.cp; rmdir /config/usb_gadget/g3/strings/0x409; rmdir /config/usb_gadget/g3"'
-adb shell 'su -c "sh /data/local/tmp/setup.sh"'
-
-# 3. Start cpbridge (waits for TCP connection before role switch)
-adb shell 'su -c "/data/local/tmp/cpbridge /dev/usb-ffs/iap2 19876"'
-
-# 4. In another terminal, launch test activity
-adb shell am start -n com.shihab.diplay.hudtest/com.shilapi.xcertplay.dongle.DongleBridgeTestActivity
-
-# 5. Watch logs
+dongle/run.sh <log-dir>
 adb logcat -s DongleBridge:*
+dongle/stop.sh   # afterwards, or DiPlay's own USB connect button crashes the app
 ```
 
 ## Build commands
@@ -107,9 +95,10 @@ adb install -r mobile/build/outputs/apk/debug/mobile-debug.apk
 
 # cpbridge native binary
 NDK="C:/Users/khanhtran/AppData/Local/Android/Sdk/ndk/29.0.14206865"
-CC="$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android21-clang"
-$CC -o cpbridge cpbridge.c -static -O2
+CC="$NDK/toolchains/llvm/prebuilt/windows-x86_64/bin/clang --target=aarch64-linux-android29"
+$CC -o cpbridge dongle/android/cpbridge.c -static -O2
 adb push cpbridge /data/local/tmp/cpbridge
+adb push dongle/android/setup.sh /data/local/tmp/setup.sh
 adb shell 'su -c "chmod 755 /data/local/tmp/cpbridge"'
 ```
 

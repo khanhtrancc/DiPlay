@@ -1,0 +1,6 @@
+17:48:13.281  test=probe args={'test': 'probe', 'config': None}
+17:48:13.323  found 05ac:12a8 bus=2 addr=9 bcdDevice=0x0901
+17:48:13.382  vendor IN 0x53 index 0: 4 bytes 01000000
+17:48:13.382  vendor IN 0x53 index 4: 4 bytes 01000000
+17:48:13.513  2 vendor IN requests answered, the rest stalled
+17:48:13.513  log saved to D:\Projects\refs\DiPlay\dongle\results\20261214-174813-probe.log
