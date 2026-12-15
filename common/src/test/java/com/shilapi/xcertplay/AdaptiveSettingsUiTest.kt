@@ -741,6 +741,8 @@ class AdaptiveSettingsUiTest {
 
     @Test fun settingsLiveWhereDriversLookForThem() {
         val screen = openSettings()
+        // As on a rooted phone, so the root-gated dongle mode is shown.
+        screen.dongleSupportCheck = { true }
         fun visibleIn(category: Int): List<CharSequence> {
             descendants(screen.window.decorView).first { candidate ->
                 candidate.contentDescription == screen.getString(R.string.settings_open_category, screen.getString(category))
@@ -759,6 +761,12 @@ class AdaptiveSettingsUiTest {
         assertFalse(vehicle.any { it.startsWith(text(R.string.carplay_dock)) })
 
         assertTrue(connection.any { it.startsWith(text(R.string.settings_usb_charging)) })
+        // The rooted-phone dongle is a way to connect: one of the Default connection choices.
+        assertTrue(connection.any { it.startsWith(text(R.string.default_connection_mode)) })
+        assertTrue(text(R.string.settings_dongle_mode_description) in connection)
+        listOf(display, audio, vehicle, advanced).forEach {
+            assertFalse(text(R.string.settings_dongle_mode_description) in it)
+        }
         assertFalse(advanced.any { it.startsWith(text(R.string.settings_usb_charging)) })
         assertTrue(audio.any { it.startsWith(text(R.string.settings_navigation_attenuation)) })
         assertFalse(advanced.any { it.startsWith(text(R.string.settings_navigation_attenuation)) })

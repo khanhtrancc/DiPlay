@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_dongle_mode">CarPlay dongle on this phone (experimental)</string>
+    <string name="settings_dongle_mode_description">For a rooted phone with a wireless CarPlay dongle plugged in: DiPlay acts as the car and shows CarPlay here. Needs root access. While selected, every connection uses the dongle. Applies at the next connection.</string>
+    <string name="settings_dongle_status_step">Setting up the CarPlay dongle: step %1$d of %2$d</string>
+</resources>

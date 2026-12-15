@@ -6,16 +6,16 @@ import android.util.Log
  * The ordered steps of bringing CarPlay up over a wireless dongle on a rooted phone. The order
  * follows dongle/PROTOCOL.md. Each step carries a short Vietnamese label for the on-screen status
  * and a hint shown when it fails, so a tester can see exactly which step broke without reading
- * logcat.
+ * logcat. [englishLabel] is what the connection log and the CarPlay status use.
  */
 enum class DongleStep(val label: String, val hint: String) {
     ROOT_CHECK(
         "Kiểm tra quyền root",
-        "DiPlay cần quyền root. Hãy mở KernelSU/Magisk và cấp quyền su cho DiPlay HUD Test.",
+        "DiPlay cần quyền root. Hãy mở KernelSU/Magisk và cấp quyền su cho DiPlay.",
     ),
     PREP_HELPER(
         "Chuẩn bị cpbridge",
-        "Không chép được cpbridge. Kiểm tra bản build debug có asset dongle/cpbridge-arm64-v8a chưa.",
+        "Không chép được cpbridge. Kiểm tra APK có asset dongle/cpbridge-arm64-v8a chưa (cần NDK khi build).",
     ),
     RESET_USB(
         "Đưa USB về trạng thái gốc",
@@ -84,6 +84,9 @@ enum class DongleStep(val label: String, val hint: String) {
 
     /** 1-based position shown to the user, e.g. "Bước 9/18". */
     val number: Int get() = ordinal + 1
+
+    /** Language-neutral step name for logs and failure messages, e.g. "mfi auth". */
+    val englishLabel: String get() = name.lowercase().replace('_', ' ')
 
     companion object {
         val count: Int get() = entries.size

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_dongle_mode">Adattatore CarPlay su questo telefono (sperimentale)</string>
+    <string name="settings_dongle_mode_description">Per un telefono con root e un adattatore CarPlay wireless collegato: DiPlay fa da auto e mostra CarPlay qui. Richiede l’accesso root. Finché è selezionato, ogni connessione usa l’adattatore. Si applica alla connessione successiva.</string>
+    <string name="settings_dongle_status_step">Configurazione dell’adattatore CarPlay: passaggio %1$d di %2$d</string>
+</resources>

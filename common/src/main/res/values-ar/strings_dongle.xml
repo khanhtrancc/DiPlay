@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_dongle_mode">دونجل CarPlay على هذا الهاتف (تجريبي)</string>
+    <string name="settings_dongle_mode_description">لهاتف مزوّد بصلاحيات الروت ومتصل به دونجل CarPlay لاسلكي: يعمل DiPlay كأنه السيارة ويعرض CarPlay هنا. يتطلب صلاحيات الروت. عند تحديده، يستخدم كل اتصال الدونجل. يُطبَّق عند الاتصال التالي.</string>
+    <string name="settings_dongle_status_step">جارٍ إعداد دونجل CarPlay: الخطوة %1$d من %2$d</string>
+</resources>

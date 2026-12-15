@@ -36,6 +36,13 @@ import com.shilapi.xcertplay.airplay.AirPlaySessionListener
 import com.shilapi.xcertplay.airplay.PairingStore
 import com.shilapi.xcertplay.airplay.VideoInCar
 import com.shilapi.xcertplay.airplay.VideoPlaybackDelivery
+import com.shilapi.xcertplay.dongle.DongleAirPlayEndpoint
+import com.shilapi.xcertplay.dongle.DongleCarPlayLink
+import com.shilapi.xcertplay.dongle.DongleProgress
+import com.shilapi.xcertplay.dongle.DongleProgressListener
+import com.shilapi.xcertplay.dongle.DongleRootHost
+import com.shilapi.xcertplay.dongle.DongleStep
+import com.shilapi.xcertplay.dongle.DongleStepState
 import com.shilapi.xcertplay.hud.BydBluetoothSuspend
 import com.shilapi.xcertplay.hud.BydNavigationOutputs
 import com.shilapi.xcertplay.iap2.session.Iap2Session
@@ -141,6 +148,11 @@ sealed class CarPlayStatus {
     data object AttachingNetwork : CarPlayStatus()
     data object RunningControl : CarPlayStatus()
     data object ControlEnded : CarPlayStatus()
+    /** A step of the rooted-phone dongle bring-up ([CarPlayTransport.DONGLE]); see dongle/PROTOCOL.md. */
+    data class DongleBringUp(val step: DongleStep) : CarPlayStatus() {
+        val number: Int get() = step.number
+        val count: Int get() = DongleStep.count
+    }
     data class Failed(val message: String, val wifiResetRequired: Boolean = false,
         val startupFailure: WirelessStartupFailure? = null) : CarPlayStatus()
 }
@@ -182,7 +194,7 @@ class CarPlayController(
         BydNavigationOutputs.setClusterStreamControl(::applyClusterUi)
     }
 
-    private enum class Phase { IDLE, MFI, WIRELESS, IPHONE, REENUMERATION, DATAPATHS, CONTROL }
+    private enum class Phase { IDLE, MFI, WIRELESS, IPHONE, REENUMERATION, DATAPATHS, CONTROL, DONGLE }
 
     private val appContext = context.applicationContext
     private val diagnosticAttempt = diagnosticAttempts.incrementAndGet()
@@ -532,6 +544,8 @@ class CarPlayController(
             startMfi()
         } else if (config.transport == CarPlayTransport.WIRELESS) {
             restartWireless()
+        } else if (config.transport == CarPlayTransport.DONGLE) {
+            restartDongle()
         } else {
             startIphone()
         }
@@ -706,6 +720,9 @@ class CarPlayController(
                     mux = null
                     if (config.transport == CarPlayTransport.WIRED) {
                         closeBestEffort("VPN/NCM") { service?.detach() }
+                    }
+                    if (config.transport == CarPlayTransport.DONGLE) {
+                        closeBestEffort("dongle") { stopDongle(service) }
                     }
                     closeBestEffort("MFi") { mfiSession?.close() }
                     mfiSession = null
@@ -1212,11 +1229,196 @@ class CarPlayController(
             }
             debugLog("location provider prewarmed=$started")
         }
-        if (config.transport == CarPlayTransport.WIRELESS) {
-            startWireless()
-        } else {
-            startIphone()
+        when (config.transport) {
+            CarPlayTransport.WIRELESS -> startWireless()
+            CarPlayTransport.DONGLE -> startDongle()
+            CarPlayTransport.WIRED -> startIphone()
         }
+    }
+
+    // --- Rooted-phone dongle (CarPlayTransport.DONGLE) ---
+
+    private val dongleLock = Any()
+    private val dongleGeneration = AtomicInteger()
+    @Volatile private var activeDongle: DongleRun? = null
+
+    /**
+     * One dongle bring-up: the USB gadget and cpbridge ([DongleRootHost]), iAP2 over cpbridge and
+     * AirPlay on the NCM link ([DongleCarPlayLink]). Its steps become [CarPlayStatus.DongleBringUp];
+     * a failed step fails the connection. A run is stale once replaced or once the controller closes.
+     */
+    private inner class DongleRun(val generation: Int) : DongleProgressListener {
+        val progress = DongleProgress(this)
+        val rootHost = DongleRootHost(appContext, progress, config.dongle)
+        val link = DongleCarPlayLink(rootHost, progress, config.dongle)
+        val listenerIdentity = AirPlayListenerIdentity(generation)
+        private val stopped = AtomicBoolean(false)
+        private val firstFrameReported = AtomicBoolean(false)
+
+        fun stale(): Boolean = closed || stopped.get() || activeDongle !== this
+
+        override fun onStep(step: DongleStep, state: DongleStepState, detail: String?) {
+            if (stale()) return
+            when (state) {
+                // The AirPlay steps run after CarPlay was invited; RunningControl stays the status then.
+                DongleStepState.START -> if (step.ordinal <= DongleStep.START_SESSION.ordinal) {
+                    onStatus(CarPlayStatus.DongleBringUp(step))
+                }
+                DongleStepState.OK -> if (step == DongleStep.START_SESSION) onStatus(CarPlayStatus.RunningControl)
+                DongleStepState.FAIL -> fail(IOException(
+                    "Dongle step ${step.number}/${DongleStep.count} (${step.englishLabel}) failed" +
+                        (detail?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""),
+                ))
+            }
+        }
+
+        override fun onLog(line: String) = debugLog("dongle: $line")
+
+        fun firstFrame() {
+            if (!stale() && firstFrameReported.compareAndSet(false, true)) progress.ok(DongleStep.FIRST_FRAME)
+        }
+
+        /** Closes iAP2, releases AirPlay and hands the USB state back exactly as captured. */
+        fun stop(service: CarPlayVpnService?) {
+            stopped.set(true)
+            link.close()
+            if (service != null) closeBestEffort("dongle AirPlay") { service.detachWireless(listenerIdentity) }
+            rootHost.stop()
+        }
+    }
+
+    private fun startDongle() {
+        val run = synchronized(dongleLock) {
+            if (closed) return
+            diagnosticRun.incrementAndGet()
+            availabilityPollGeneration.incrementAndGet()
+            phase = Phase.DONGLE
+            DongleRun(dongleGeneration.incrementAndGet()).also { activeDongle = it }
+        }
+        try {
+            executor.execute { runDongle(run) }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // The controller closed meanwhile; its teardown stops the run.
+        }
+    }
+
+    /** A reconnect: hand the USB port back first, then bring the dongle up again. */
+    private fun restartDongle() {
+        val previous = synchronized(dongleLock) { activeDongle.also { activeDongle = null } }
+        val service = vpnService
+        Thread(
+            {
+                previous?.stop(service)
+                startDongle()
+            },
+            "xcertplay-dongle-restart",
+        ).apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun stopDongle(service: CarPlayVpnService?) {
+        val run = synchronized(dongleLock) { activeDongle.also { activeDongle = null } }
+        run?.stop(service)
+    }
+
+    private fun runDongle(run: DongleRun) {
+        try {
+            if (run.stale()) return
+            val mfi = mfiSession?.client ?: throw IOException("MFi coprocessor client is unavailable")
+            debugLog("dongle bring-up generation=${run.generation} starting usb=${config.dongle}")
+            val socket = run.link.openBridge(isCancelled = run::stale) ?: return
+            val channel = run.link.openIap2(socket, onTrace = ::debugLog, onArtwork = ::onArtworkTransfer) ?: return
+            synchronized(dongleLock) {
+                if (run.stale()) return
+                csm = channel
+            }
+            if (!run.link.authenticate(channel, mfi, dongleIdentification())) return
+            val end = run.link.runControl(
+                session = channel,
+                startAirPlay = { startDongleAirPlay(run) },
+                onIncoming = ::onRouteFrame,
+                isCancelled = run::stale,
+            )
+            if (run.stale()) return
+            if (end == DongleCarPlayLink.ControlEnd.CHANNEL_CLOSED) {
+                fail(IOException("The dongle closed the CarPlay control channel"))
+            }
+        } catch (error: Throwable) {
+            if (run.stale()) return
+            debugLog("dongle bring-up failed", error)
+            if (error is Error) throw error
+            fail(error)
+        }
+    }
+
+    /**
+     * What the verified dongle bring-up declared: interface 0 is the gadget's iAP2 function, and the
+     * dongle control loop does not serve location or vehicle status, so those are not offered.
+     */
+    private fun dongleIdentification(): Iap2IdentificationConfig = config.identification.copy(
+        carPlayUsbInterfaceNumber = 0,
+        wireless = null,
+        locationInformationEnabled = false,
+        vehicleStatusEnabled = false,
+        vehicleSpeedEnabled = false,
+    )
+
+    /** Step AIRPLAY_BIND: AirPlay listens on the NCM link (`usb0`, fe80::2) like a wired car. */
+    private fun startDongleAirPlay(run: DongleRun): DongleAirPlayEndpoint? {
+        run.progress.start(DongleStep.AIRPLAY_BIND)
+        val address = run.link.ncmAddress() ?: return null
+        val service = awaitVpnService() ?: run {
+            run.progress.fail(DongleStep.AIRPLAY_BIND, "CarPlay AirPlay service not bound")
+            return null
+        }
+        // A car head unit's offer (dongle/PROTOCOL.md §4.3): the dongle opened no audio stream with
+        // 48 kHz and no microphone.
+        val dongleAirPlayConfig = airPlayConfig.copy(entertainmentSampleRate = 44_100, microphone = true)
+        val listener = object : AirPlaySessionListener by sessionListener {
+            override fun onSessionActive(session: AirPlaySession) {
+                if (!run.stale()) {
+                    run.progress.ok(DongleStep.AIRPLAY_ACTIVE)
+                    run.progress.start(DongleStep.FIRST_FRAME)
+                }
+                sessionListener.onSessionActive(session)
+            }
+
+            override fun onVideoFrameRendered(session: AirPlaySession) {
+                run.firstFrame()
+                sessionListener.onVideoFrameRendered(session)
+            }
+        }
+        synchronized(dongleLock) {
+            if (run.stale()) return null
+            val result = service.attachWireless(
+                bindAddress = address,
+                config = dongleAirPlayConfig,
+                identity = identity,
+                pairings = pairings,
+                mfi = mfiSession?.client,
+                listener = listener,
+                media = media,
+                listenerIdentity = run.listenerIdentity,
+            )
+            if (result !is CarPlayVpnService.AttachResult.Started) {
+                debugLog("dongle AirPlay attach failed detail=${service.lastAttachFailure}")
+                run.progress.fail(DongleStep.AIRPLAY_BIND, "attach failed: $result")
+                return null
+            }
+        }
+        val port = service.boundPort() ?: run {
+            run.progress.fail(DongleStep.AIRPLAY_BIND, "no bound port")
+            return null
+        }
+        run.progress.ok(DongleStep.AIRPLAY_BIND, "port $port")
+        return DongleAirPlayEndpoint(
+            port = port,
+            publicKeyHex = identity.publicKeyHex,
+            sourceVersion = dongleAirPlayConfig.sourceVersion,
+            deviceIdentifier = dongleAirPlayConfig.deviceId,
+        )
     }
 
     private fun startWireless(expectedGeneration: Int? = null) {
@@ -3142,6 +3344,8 @@ class CarPlayController(
             "STEP iap2/wired: wired iAP2 control loop running"
         CarPlayStatus.ControlEnded ->
             "STEP control/end: the control window ended"
+        is CarPlayStatus.DongleBringUp ->
+            "STEP dongle/${step.number}: ${step.englishLabel} (${step.number}/${DongleStep.count})"
         is CarPlayStatus.Failed ->
             "ERROR $message"
     }

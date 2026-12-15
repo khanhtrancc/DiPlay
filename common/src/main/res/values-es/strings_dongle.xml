@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_dongle_mode">Adaptador CarPlay en este teléfono (experimental)</string>
+    <string name="settings_dongle_mode_description">Para un teléfono con root y un adaptador CarPlay inalámbrico conectado: DiPlay actúa como el coche y muestra CarPlay aquí. Requiere acceso root. Mientras esté seleccionado, cada conexión usa el adaptador. Se aplica en la próxima conexión.</string>
+    <string name="settings_dongle_status_step">Configurando el adaptador CarPlay: paso %1$d de %2$d</string>
+</resources>

@@ -78,13 +78,15 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
 
-// Builds the native cpbridge helper (dongle/android/cpbridge.c) into the debug assets, so the
-// rooted-phone dongle mode can ship it inside the APK instead of a hand-pushed /data/local/tmp copy.
-// Best effort: when no NDK is found (e.g. a CI host without the NDK) it logs and skips, and the
-// debug APK simply builds without the helper. The app reports a clear error if it is then missing.
+// Builds the native cpbridge helper (dongle/android/cpbridge.c) into the main assets, so every APK
+// (debug and release) can run the rooted-phone dongle connection mode (CarPlayTransport.DONGLE)
+// instead of using a hand-pushed /data/local/tmp copy.
+// Best effort: when no NDK is found (e.g. a CI host without the NDK) it logs and skips, and the APK
+// simply builds without the helper. Settings then does not offer the dongle mode
+// (DongleRootHost.isSupported), and the debug test screen reports a clear error.
 val cpbridgeAbi = "arm64-v8a"
 val cpbridgeSource = rootProject.file("dongle/android/cpbridge.c")
-val cpbridgeOutput = layout.projectDirectory.file("src/debug/assets/dongle/cpbridge-$cpbridgeAbi")
+val cpbridgeOutput = layout.projectDirectory.file("src/main/assets/dongle/cpbridge-$cpbridgeAbi")
 val cpbridgeNdkHome: String? = providers.environmentVariable("ANDROID_NDK_HOME").orNull
     ?: providers.environmentVariable("ANDROID_NDK_ROOT").orNull
 val cpbridgeSdkDir: String? = providers.environmentVariable("ANDROID_HOME").orNull
@@ -108,7 +110,7 @@ val buildCpbridge by tasks.registering {
     val hostIsWindows = cpbridgeHostIsWindows
     val hostTag = cpbridgeHostTag
     group = "build"
-    description = "Compile dongle/android/cpbridge.c into the debug assets (needs the Android NDK)."
+    description = "Compile dongle/android/cpbridge.c into the main assets (needs the Android NDK)."
     inputs.file(sourceFile)
     outputs.file(outputFile)
     doLast {
@@ -144,14 +146,14 @@ val buildCpbridge by tasks.registering {
         logger.lifecycle("buildCpbridge: wrote ${outputFile.name}")
     }
 }
-// Every task that reads the debug assets must run after the helper is written, or Gradle 9 fails
-// the build for an undeclared dependency. That is asset packaging plus the debug lint model/analysis.
-tasks.matching {
-    it.name in setOf(
-        "mergeDebugAssets",
-        "lintAnalyzeDebug",
-        "generateDebugLintReportModel",
-    )
+// Every task that reads the main assets must run after the helper is written, or Gradle 9 fails
+// the build for an undeclared dependency: asset packaging and the lint model/analysis of every
+// variant (release builds run lintVital too).
+tasks.matching { task ->
+    val name = task.name
+    (name.startsWith("merge") && name.endsWith("Assets")) ||
+        (name.startsWith("lint") && name.contains("Analyze")) ||
+        (name.startsWith("generate") && name.contains("Lint") && name.endsWith("ReportModel"))
 }.configureEach { dependsOn(buildCpbridge) }
 
 // No implicit import. Only the two explicitly selected local runtime assets are allowed.

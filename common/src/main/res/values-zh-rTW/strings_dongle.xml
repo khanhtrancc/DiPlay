@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_dongle_mode">在此手機上使用 CarPlay 轉接器（實驗性）</string>
+    <string name="settings_dongle_mode_description">適用於已 root 且插入無線 CarPlay 轉接器的手機：DiPlay 會充當汽車，並在此顯示 CarPlay。需要 root 權限。選取後，每次連線都使用轉接器。在下次連線時生效。</string>
+    <string name="settings_dongle_status_step">正在設定 CarPlay 轉接器：第 %1$d 步，共 %2$d 步</string>
+</resources>

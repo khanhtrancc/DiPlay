@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_dongle_mode">CarPlay-адаптер на этом телефоне (экспериментально)</string>
+    <string name="settings_dongle_mode_description">Для телефона с root-доступом и подключённым беспроводным CarPlay-адаптером: DiPlay работает как автомобиль и показывает CarPlay здесь. Нужен root-доступ. Пока выбрано, каждое подключение идёт через адаптер. Применяется при следующем подключении.</string>
+    <string name="settings_dongle_status_step">Настройка CarPlay-адаптера: шаг %1$d из %2$d</string>
+</resources>

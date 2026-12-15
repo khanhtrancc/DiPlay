@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_dongle_mode">在此手机上使用 CarPlay 适配器（实验性）</string>
+    <string name="settings_dongle_mode_description">适用于已 root 且插入了无线 CarPlay 适配器的手机：DiPlay 充当汽车，并在此显示 CarPlay。需要 root 权限。选中后，每次连接都使用适配器。在下次连接时生效。</string>
+    <string name="settings_dongle_status_step">正在设置 CarPlay 适配器：第 %1$d 步，共 %2$d 步</string>
+</resources>

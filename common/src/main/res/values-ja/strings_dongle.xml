@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_dongle_mode">このスマートフォンでCarPlayドングルを使用（実験的機能）</string>
+    <string name="settings_dongle_mode_description">root化したスマートフォンにワイヤレスCarPlayドングルを接続した場合、DiPlayが車として動作し、ここにCarPlayを表示します。root権限が必要です。選択中はすべての接続でドングルを使用します。次回の接続から適用されます。</string>
+    <string name="settings_dongle_status_step">CarPlayドングルを準備中：ステップ %1$d / %2$d</string>
+</resources>

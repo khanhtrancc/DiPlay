@@ -2,6 +2,7 @@ package com.shilapi.xcertplay
 
 import android.content.Context
 import com.shilapi.xcertplay.airplay.AirPlayIdentity
+import com.shilapi.xcertplay.dongle.DongleRootHost
 import com.shilapi.xcertplay.mfi.LocalMfiAuthenticationClient
 import com.shilapi.xcertplay.orchestration.MfiTarget
 import java.io.File
@@ -49,12 +50,14 @@ internal object DiPlayBootstrap {
 }
 
 internal enum class DefaultConnectionMode(val key: String) {
-    LAST_USED("last_used"), WIRELESS("wireless"), USB("usb");
+    LAST_USED("last_used"), WIRELESS("wireless"), USB("usb"),
+    /** A wireless CarPlay dongle on a rooted phone (CarPlayTransport.DONGLE); offered only with root. */
+    DONGLE("dongle");
 
     fun wireless(lastUsedWireless: Boolean): Boolean = when (this) {
         LAST_USED -> lastUsedWireless
         WIRELESS -> true
-        USB -> false
+        USB, DONGLE -> false
     }
 
     companion object {
@@ -74,6 +77,12 @@ internal object DiPlayPreferences {
     fun saveDefaultConnectionMode(context: Context, mode: DefaultConnectionMode) {
         prefs(context).edit().putString("default_connection_mode", mode.key).apply()
     }
+    /**
+     * Whether CarPlay runs through a dongle on this rooted phone. It overrides the Wireless and USB
+     * buttons, and falls back to them on a device that cannot run it (e.g. restored settings).
+     */
+    fun dongleActive(context: Context): Boolean =
+        defaultConnectionMode(context) == DefaultConnectionMode.DONGLE && DongleRootHost.isSupported(context)
     fun autoConnectWireless(context: Context) =
         defaultConnectionMode(context).wireless(AirPlayPersistence.loadWirelessEnabled(context))
     fun autoConnect(context: Context) = prefs(context).getBoolean("auto_connect", false)

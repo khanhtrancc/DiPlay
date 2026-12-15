@@ -181,6 +181,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private val endWindowLearning = Runnable { cancelKeyLearning() }
     private var page = "home"
     internal var ambientSupportCheck: (Context) -> java.util.concurrent.CompletableFuture<Boolean> = AmbientMusicController::checkSupport
+    /** Root, the cpbridge helper and a new enough Android; gates the dongle connection mode. */
+    internal var dongleSupportCheck: (Context) -> Boolean = com.shilapi.xcertplay.dongle.DongleRootHost::isSupported
     internal var carRhythmSupportCheck: (Context) -> java.util.concurrent.CompletableFuture<Boolean> =
         com.shilapi.xcertplay.hud.BydCarMusicRhythm::checkSupport
     private var settingsCategory = SettingsCategory.OVERVIEW
@@ -1784,14 +1786,25 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                     bluetoothAutoConnectPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
                 } else if (enabled && DiPlayPreferences.phoneAddress(this) == null) choosePhone()
             }
-            val connectionModes = DefaultConnectionMode.entries
-            choice(card, getString(R.string.default_connection_mode), listOf(
-                getString(R.string.default_connection_last_used),
-                getString(R.string.default_connection_wireless),
-                getString(R.string.default_connection_usb)
-            ), connectionModes.indexOf(DiPlayPreferences.defaultConnectionMode(this)), reconnects = false) {
-                DiPlayPreferences.saveDefaultConnectionMode(this, connectionModes[it])
+            // The dongle mode needs root; it stays listed while selected so the driver can leave it.
+            val savedConnectionMode = DiPlayPreferences.defaultConnectionMode(this)
+            val dongleOffered = savedConnectionMode == DefaultConnectionMode.DONGLE || dongleSupportCheck(this)
+            val connectionModes = DefaultConnectionMode.entries.filter { it != DefaultConnectionMode.DONGLE || dongleOffered }
+            choice(card, getString(R.string.default_connection_mode), connectionModes.map { mode ->
+                when (mode) {
+                    DefaultConnectionMode.LAST_USED -> getString(R.string.default_connection_last_used)
+                    DefaultConnectionMode.WIRELESS -> getString(R.string.default_connection_wireless)
+                    DefaultConnectionMode.USB -> getString(R.string.default_connection_usb)
+                    DefaultConnectionMode.DONGLE -> getString(R.string.settings_dongle_mode)
+                }
+            }, connectionModes.indexOf(savedConnectionMode), reconnects = false) {
+                val previous = DiPlayPreferences.defaultConnectionMode(this)
+                val next = connectionModes[it]
+                DiPlayPreferences.saveDefaultConnectionMode(this, next)
+                // Entering or leaving the dongle mode changes the transport of the next connection.
+                if ((previous == DefaultConnectionMode.DONGLE) != (next == DefaultConnectionMode.DONGLE)) markReconnectNeeded()
             }
+            if (dongleOffered) card.addView(label(getString(R.string.settings_dongle_mode_description), 14, MUTED))
             adbToggle(card, R.string.open_after_the_car_starts,
                 R.string.availability_depends_on_your_head_unit_s_startup_settings,
                 read = { AirPlayPersistence.loadAutoStartOnBoot(this) },
@@ -5705,7 +5718,9 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun connect(requestedWireless: Boolean) {
-        val wireless = requestedWireless && AirPlayPersistence.wirelessSupported
+        // The dongle mode overrides both buttons: it needs no iPhone choice, hotspot or Bluetooth.
+        val dongle = DiPlayPreferences.defaultConnectionMode(this) == DefaultConnectionMode.DONGLE && dongleSupportCheck(this)
+        val wireless = !dongle && requestedWireless && AirPlayPersistence.wirelessSupported
         startupHotspotCancelled = true
         if (wireless && pendingCarHotspotSetup) { toast(getString(R.string.save_your_hotspot_details_in_connection_setup_first)); page = "connection"; render(); return }
         if (setupError != null) { toast(setupError!!); return }
@@ -5729,7 +5744,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             return
         }
         val open = {
-            AirPlayPersistence.saveWirelessEnabled(this, wireless)
+            if (!dongle) AirPlayPersistence.saveWirelessEnabled(this, wireless)
             openProjection()
         }
         if (CarPlayBackgroundSession.hasSession()) CarPlayBackgroundSession.stop { runOnUiThread { open() } }

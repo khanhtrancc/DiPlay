@@ -1,5 +1,6 @@
 package com.shilapi.xcertplay.orchestration
 
+import com.shilapi.xcertplay.dongle.DongleUsbConfig
 import com.shilapi.xcertplay.transport.Iap2IdentificationConfig
 import com.shilapi.xcertplay.transport.UsbDeviceId
 import com.shilapi.xcertplay.network.WifiP2pChannels
@@ -9,6 +10,11 @@ import java.net.InetAddress
 enum class CarPlayTransport {
     WIRED,
     WIRELESS,
+    /**
+     * A wireless CarPlay dongle plugged into a rooted phone, which acts as the car: iAP2 over a
+     * FunctionFS gadget bridged by cpbridge, AirPlay over CDC-NCM (dongle/PROTOCOL.md). Experimental.
+     */
+    DONGLE,
 }
 
 enum class MfiTarget {
@@ -70,6 +76,8 @@ class CarPlayRuntimeConfig(
     val wifiP2pPreferredChannel: Int = WifiP2pChannels.AUTO,
     val existingWifiSsid: String = "",
     val existingWifiPassphrase: String = "",
+    /** USB paths for [CarPlayTransport.DONGLE]; the defaults fit the rooted Xiaomi test phone. */
+    val dongle: DongleUsbConfig = DongleUsbConfig(),
 ) {
     init {
         require(iphoneDevices.all { it.vendorId == APPLE_VENDOR_ID }) {

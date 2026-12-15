@@ -11,7 +11,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.system.Os
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
@@ -30,21 +29,11 @@ import com.shilapi.xcertplay.airplay.AirPlaySessionListener
 import com.shilapi.xcertplay.airplay.AirPlayTcpAccepted
 import com.shilapi.xcertplay.airplay.CarPlayMediaEngine
 import com.shilapi.xcertplay.airplay.PairingStore
-import com.shilapi.xcertplay.iap2.message.Iap2AuthenticationMessages
-import com.shilapi.xcertplay.iap2.message.Iap2CarPlayMessages
-import com.shilapi.xcertplay.iap2.session.Iap2Session
 import com.shilapi.xcertplay.media.AndroidMediaSink
-import com.shilapi.xcertplay.mfi.Iap2MfiAuthenticationClient
 import com.shilapi.xcertplay.mfi.LocalMfiAuthenticationClient
 import com.shilapi.xcertplay.network.CarPlayVpnService
-import com.shilapi.xcertplay.transport.Iap2IdentificationClient
 import com.shilapi.xcertplay.transport.Iap2IdentificationConfig
-import com.shilapi.xcertplay.transport.Iap2WiredControlClient
-import com.shilapi.xcertplay.transport.SocketDuplexByteStream
 import java.io.File
-import java.net.Inet6Address
-import java.net.InetAddress
-import java.net.Socket
 import java.util.ArrayDeque
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -66,10 +55,10 @@ class DongleBridgeTestActivity : Activity(), DongleProgressListener {
     @Volatile private var currentStepLine: String = "Đang khởi động…"
     @Volatile private var service: CarPlayVpnService? = null
     @Volatile private var airPlaySession: AirPlaySession? = null
-    @Volatile private var iapSession: Iap2Session? = null
     private var sink: AndroidMediaSink? = null
     private lateinit var progress: DongleProgress
     private lateinit var rootHost: DongleRootHost
+    private lateinit var link: DongleCarPlayLink
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -109,14 +98,17 @@ class DongleBridgeTestActivity : Activity(), DongleProgressListener {
         setContentView(root)
 
         progress = DongleProgress(this)
-        rootHost = DongleRootHost(this, progress)
+        val usb = DongleUsbConfig(ncmInterface = intent.getStringExtra("iface") ?: "usb0")
+        // This screen is not CarPlayHostActivity, so that screen is disabled while the dongle runs.
+        rootHost = DongleRootHost(this, progress, usb, disableHostScreenWhileRunning = true)
+        link = DongleCarPlayLink(rootHost, progress, usb)
 
         bindService(Intent(this, CarPlayVpnService::class.java), connection, Context.BIND_AUTO_CREATE)
         Thread({ runDongle() }, "dongle-test").start()
     }
 
     override fun onDestroy() {
-        iapSession?.close()
+        link.close()
         service?.detach()
         unbindService(connection)
         sink?.close()
@@ -187,65 +179,22 @@ class DongleBridgeTestActivity : Activity(), DongleProgressListener {
         return true
     }
 
-    // --- Bring-up ---
+    // --- Bring-up (the shared flow in DongleCarPlayLink; this screen only renders and attaches AirPlay) ---
 
     private fun runDongle() {
         progress.log("dongle bring-up starting (app-driven, root)")
         try {
-            if (!rootHost.checkRoot()) return
-            if (!rootHost.prepareHelper()) return
-            if (!rootHost.resetUsb()) return
-            rootHost.disableHostScreen()
-            if (!rootHost.awaitDonglePresent(DONGLE_WAIT_MS)) return
-            if (!rootHost.setupGadget()) return
-            if (!rootHost.startBridge()) return
-
-            val socket = connectBridge() ?: return
-            // cpbridge performs the 0x51 role switch right after we connect; the bridge log marks
-            // ROLE_SWITCH and USB_ENABLE for us.
-            progress.start(DongleStep.ROLE_SWITCH)
-
+            val socket = link.openBridge() ?: return
             val mfi = loadMfi()
             progress.log("MFi loaded: protocolMajor=${mfi.protocolMajor()}")
-
-            progress.start(DongleStep.IAP2_LINK)
-            val session = Iap2Session.openWireless(
-                underlying = SocketDuplexByteStream(socket),
-                traceContext = "dongle-bridge",
-                onTrace = { progress.log("iap2: $it") },
-            )
-            iapSession = session
-            if (!session.awaitReady(60_000)) {
-                progress.fail(DongleStep.IAP2_LINK, "link not ready after 60s")
-                return
-            }
-            progress.ok(DongleStep.IAP2_LINK)
-
-            if (!authenticate(session, mfi)) return
-            runCarPlayControl(session, mfi)
+            val session = link.openIap2(socket) ?: return
+            if (!link.authenticate(session, mfi, identificationConfig())) return
+            val identity = AirPlayIdentity.generate()
+            link.runControl(session, startAirPlay = { startAirPlayServer(identity, mfi) })
         } catch (e: Exception) {
             progress.log("FATAL ${e.javaClass.simpleName}: ${e.message}")
             Log.e(DongleProgress.TAG, "bring-up failed", e)
         }
-    }
-
-    private fun connectBridge(): Socket? {
-        progress.start(DongleStep.BRIDGE_CONNECT)
-        val deadline = System.currentTimeMillis() + BRIDGE_CONNECT_MS
-        var last: Exception? = null
-        while (System.currentTimeMillis() < deadline) {
-            try {
-                val socket = Socket("127.0.0.1", DongleRootHost.PORT)
-                socket.tcpNoDelay = true
-                progress.ok(DongleStep.BRIDGE_CONNECT, "127.0.0.1:${DongleRootHost.PORT}")
-                return socket
-            } catch (e: Exception) {
-                last = e
-                Thread.sleep(250)
-            }
-        }
-        progress.fail(DongleStep.BRIDGE_CONNECT, last?.message ?: "timeout")
-        return null
     }
 
     private fun loadMfi(): LocalMfiAuthenticationClient {
@@ -259,116 +208,6 @@ class DongleBridgeTestActivity : Activity(), DongleProgressListener {
             }
         }
         return LocalMfiAuthenticationClient.load(directory) { size -> progress.log("mfi signature requested size=$size") }
-    }
-
-    private fun authenticate(session: Iap2Session, mfi: LocalMfiAuthenticationClient): Boolean {
-        progress.start(DongleStep.IDENTIFICATION)
-        val first = session.recv(30_000) ?: run {
-            progress.fail(DongleStep.IDENTIFICATION, "no message from dongle after 30s")
-            return false
-        }
-        progress.log("first message: id=0x${first.messageId.hex()} payload=${first.payload.size}B")
-        return when (first.messageId) {
-            Iap2IdentificationClient.START_IDENTIFICATION -> {
-                session.send(Iap2IdentificationClient.identificationInformation(identificationConfig()), 10_000)
-                val response = session.recv(15_000) ?: run {
-                    progress.fail(DongleStep.IDENTIFICATION, "no identification response")
-                    return false
-                }
-                progress.log("identification response: 0x${response.messageId.hex()}")
-                if (response.messageId == Iap2IdentificationClient.IDENTIFICATION_REJECTED) {
-                    progress.fail(DongleStep.IDENTIFICATION, "rejected")
-                    return false
-                }
-                progress.ok(DongleStep.IDENTIFICATION)
-                runMfi(session, mfi)
-            }
-
-            REQUEST_CERTIFICATE -> {
-                progress.ok(DongleStep.IDENTIFICATION, "dongle skipped to MFi (0xAA00)")
-                authenticateWithoutIdentification(session, mfi)
-            }
-
-            else -> {
-                progress.fail(DongleStep.IDENTIFICATION, "unexpected first message 0x${first.messageId.hex()}")
-                false
-            }
-        }
-    }
-
-    private fun runMfi(session: Iap2Session, mfi: LocalMfiAuthenticationClient): Boolean {
-        progress.start(DongleStep.MFI_AUTH)
-        return try {
-            Iap2MfiAuthenticationClient(mfi).run(session, 30_000) { progress.log("mfi: $it") }
-            progress.ok(DongleStep.MFI_AUTH)
-            true
-        } catch (e: Exception) {
-            progress.fail(DongleStep.MFI_AUTH, "${e.javaClass.simpleName}: ${e.message}")
-            false
-        }
-    }
-
-    private fun authenticateWithoutIdentification(session: Iap2Session, mfi: LocalMfiAuthenticationClient): Boolean {
-        progress.start(DongleStep.MFI_AUTH)
-        try {
-            session.send(Iap2AuthenticationMessages.accessoryCertificate(mfi.readCertificate(4096)), 10_000)
-            while (true) {
-                val msg = session.recv(30_000) ?: error("timeout waiting for MFi")
-                when (msg.messageId) {
-                    REQUEST_CHALLENGE -> {
-                        val challenge = msg.body().asList().firstOrNull()?.payload ?: error("no challenge data")
-                        session.send(Iap2AuthenticationMessages.response(mfi.signChallenge(challenge)), 10_000)
-                    }
-
-                    AUTHENTICATION_SUCCEEDED -> {
-                        progress.ok(DongleStep.MFI_AUTH)
-                        return true
-                    }
-
-                    AUTHENTICATION_FAILED -> error("MFi authentication FAILED")
-                }
-            }
-        } catch (e: Exception) {
-            progress.fail(DongleStep.MFI_AUTH, "${e.javaClass.simpleName}: ${e.message}")
-            return false
-        }
-    }
-
-    private fun runCarPlayControl(session: Iap2Session, mfi: LocalMfiAuthenticationClient) {
-        session.send(Iap2WiredControlClient.powerSourceUpdate(500), 10_000)
-        for (subscription in Iap2WiredControlClient.subscriptions()) session.send(subscription, 10_000)
-        progress.log("power update and subscriptions sent")
-
-        progress.start(DongleStep.CARPLAY_AVAILABLE)
-        val identity = AirPlayIdentity.generate()
-        var startSessionSent = false
-        while (!session.isClosed) {
-            val msg = session.recv(5_000) ?: continue
-            progress.log("rx 0x${msg.messageId.hex()} payload=${msg.payload.size}B")
-            if (msg.messageId != CARPLAY_AVAILABILITY) continue
-            progress.log("  ${Iap2WiredControlClient.carPlayAvailabilitySummary(msg.payload)}")
-            if (startSessionSent) continue
-            progress.ok(DongleStep.CARPLAY_AVAILABLE)
-
-            val config = airPlayConfig(identity)
-            val boundPort = startAirPlayServer(config, identity, mfi) ?: return
-
-            progress.start(DongleStep.START_SESSION)
-            session.send(
-                Iap2CarPlayMessages.startSession(
-                    wiredIpv6Addresses = listOf(LINK_LOCAL),
-                    airPlayPort = boundPort,
-                    publicKey = identity.publicKeyHex,
-                    sourceVersion = config.sourceVersion,
-                    deviceIdentifier = config.deviceId,
-                ),
-                10_000,
-            )
-            startSessionSent = true
-            progress.ok(DongleStep.START_SESSION, "[$LINK_LOCAL]:$boundPort")
-            progress.start(DongleStep.AIRPLAY_ACTIVE)
-        }
-        progress.log("iAP2 session closed")
     }
 
     private fun airPlayConfig(identity: AirPlayIdentity): AirPlayConfig {
@@ -396,12 +235,8 @@ class DongleBridgeTestActivity : Activity(), DongleProgressListener {
         )
     }
 
-    /** Binds the AirPlay listener to the gadget's NCM address and returns the bound port, or null. */
-    private fun startAirPlayServer(
-        config: AirPlayConfig,
-        identity: AirPlayIdentity,
-        mfi: LocalMfiAuthenticationClient,
-    ): Int? {
+    /** Step AIRPLAY_BIND: binds the AirPlay listener to the gadget's NCM address. */
+    private fun startAirPlayServer(identity: AirPlayIdentity, mfi: LocalMfiAuthenticationClient): DongleAirPlayEndpoint? {
         progress.start(DongleStep.AIRPLAY_BIND)
         if (!surfaceReady.await(10, TimeUnit.SECONDS)) {
             progress.fail(DongleStep.AIRPLAY_BIND, "no surface (is the screen unlocked?)")
@@ -411,7 +246,8 @@ class DongleBridgeTestActivity : Activity(), DongleProgressListener {
             progress.fail(DongleStep.AIRPLAY_BIND, "CarPlayVpnService not bound")
             return null
         }
-        val address = ncmAddress() ?: return null
+        val address = link.ncmAddress() ?: return null
+        val config = airPlayConfig(identity)
         val mediaSink = AndroidMediaSink(
             surface = surfaceView.holder.surface,
             videoWidth = WIDTH,
@@ -442,19 +278,7 @@ class DongleBridgeTestActivity : Activity(), DongleProgressListener {
             return null
         }
         progress.ok(DongleStep.AIRPLAY_BIND, "port $port")
-        return port
-    }
-
-    // NetworkInterface does not list the gadget interface to an app, so ask for its index by name.
-    private fun ncmAddress(): InetAddress? {
-        val name = intent.getStringExtra("iface") ?: "usb0"
-        val index = Os.if_nametoindex(name)
-        if (index <= 0) {
-            progress.fail(DongleStep.AIRPLAY_BIND, "no interface $name")
-            return null
-        }
-        progress.log("NCM interface $name index=$index")
-        return Inet6Address.getByAddress(null, InetAddress.getByName(LINK_LOCAL).address, index)
+        return DongleAirPlayEndpoint(port, identity.publicKeyHex, config.sourceVersion, config.deviceId)
     }
 
     private val listener = object : AirPlaySessionListener {
@@ -492,17 +316,7 @@ class DongleBridgeTestActivity : Activity(), DongleProgressListener {
     companion object {
         private const val WIDTH = 1280
         private const val HEIGHT = 720
-        private const val LINK_LOCAL = "fe80::2"
         private const val MATCH = FrameLayout.LayoutParams.MATCH_PARENT
         private const val LOG_TAIL = 14
-        private const val DONGLE_WAIT_MS = 30_000L
-        private const val BRIDGE_CONNECT_MS = 8_000L
-        private const val REQUEST_CERTIFICATE = 0xaa00
-        private const val REQUEST_CHALLENGE = 0xaa02
-        private const val AUTHENTICATION_SUCCEEDED = 0xaa05
-        private const val AUTHENTICATION_FAILED = 0xaa04
-        private const val CARPLAY_AVAILABILITY = 0x4300
-
-        private fun Int.hex() = toString(16).padStart(4, '0')
     }
 }

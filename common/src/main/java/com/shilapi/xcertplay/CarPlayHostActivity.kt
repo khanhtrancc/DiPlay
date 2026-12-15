@@ -213,7 +213,11 @@ class CarPlayHostActivity : ComponentActivity() {
         hostName = "diplay-" + DiPlayBootstrap.deviceId(airPlayIdentity).replace(":", "").lowercase(),
         hostMac = DiPlayBootstrap.deviceId(airPlayIdentity).split(":").map { it.toInt(16).toByte() }.toByteArray(),
         wirelessBluetoothDeviceAddress = DiPlayPreferences.phoneAddress(this),
-        transport = if (wirelessEnabled) CarPlayTransport.WIRELESS else CarPlayTransport.WIRED,
+        transport = when {
+            dongleEnabled -> CarPlayTransport.DONGLE
+            wirelessEnabled -> CarPlayTransport.WIRELESS
+            else -> CarPlayTransport.WIRED
+        },
         wirelessHotspotMode = wirelessHotspotMode,
         wifiP2pPreferredChannel = AirPlayPersistence.loadWifiP2pPreferredChannel(this),
         manualHotspotSsid = manualHotspotSsid,
@@ -544,6 +548,8 @@ class CarPlayHostActivity : ComponentActivity() {
     private var microphoneAvailable = false
     private var microphonePermissionResolved = false
     private var wirelessEnabled = false
+    /** CarPlay through a dongle on this rooted phone ([CarPlayTransport.DONGLE]); wins over [wirelessEnabled]. */
+    private var dongleEnabled = false
     private var mfiTarget = MfiTarget.LOCAL
     private var mfiI2cPath = AirPlayPersistence.DEFAULT_MFI_I2C_PATH
     private var remoteMfiServer = ""
@@ -841,7 +847,7 @@ class CarPlayHostActivity : ComponentActivity() {
         MapMirrors.sink = mirrorSink
         MapMirrors.onChanged = mirrorsChanged
         languagePreferenceAtCreate = AppLocale.preference(this)
-        if (isIphoneUsbAttachment(intent)) {
+        if (isIphoneUsbAttachment(intent) && !DiPlayPreferences.dongleActive(this)) {
             AirPlayPersistence.saveWirelessEnabled(this, false)
         }
         if (runCatching { DiPlayBootstrap.ensure(this, AirPlayPersistence.loadMfiTarget(this)) }.isFailure) {
@@ -881,7 +887,7 @@ class CarPlayHostActivity : ComponentActivity() {
 
         appendLog(
             "Host started; MFI target=${mfiTargetLabel(mfiTarget)}; " +
-                "transport=${if (wirelessEnabled) "wireless" else "wired"}",
+                "transport=${if (dongleEnabled) "dongle" else if (wirelessEnabled) "wireless" else "wired"}",
         )
         val reusedBackgroundSession = adoptBackgroundSession()
         microphoneAvailable =
@@ -957,7 +963,9 @@ class CarPlayHostActivity : ComponentActivity() {
      */
     private fun loadConnectionSettings() {
         hideBydCallPopup = AirPlayPersistence.loadHideBydCallPopup(this)
-        wirelessEnabled = AirPlayPersistence.loadWirelessEnabled(this)
+        dongleEnabled = DiPlayPreferences.dongleActive(this)
+        // The dongle mode keeps the saved Wireless/USB choice for when it is turned off again.
+        wirelessEnabled = !dongleEnabled && AirPlayPersistence.loadWirelessEnabled(this)
         mfiTarget = AirPlayPersistence.loadMfiTarget(this)
         mfiI2cPath = AirPlayPersistence.loadMfiI2cPath(this)
         remoteMfiServer = AirPlayPersistence.loadRemoteMfiServer(this)
@@ -979,7 +987,12 @@ class CarPlayHostActivity : ComponentActivity() {
             requestLocationPermission()
             return
         }
-        if (wirelessEnabled) {
+        if (dongleEnabled) {
+            // The dongle needs root, not a VPN, Bluetooth or USB host permission: AirPlay listens on
+            // the USB gadget's network link, which the root helper brings up.
+            vpnReady = true
+            maybeStartCarPlay()
+        } else if (wirelessEnabled) {
             requestWirelessPermissions()
         } else if (!requestWiredPermissions()) {
             requestVpnConsent()
@@ -1128,7 +1141,8 @@ class CarPlayHostActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (isIphoneUsbAttachment(intent)) {
+        // In the dongle mode the "iPhone" on USB is the dongle itself, which the running bring-up owns.
+        if (isIphoneUsbAttachment(intent) && !dongleEnabled) {
             if (wirelessEnabled) {
                 if (menuOpen) cancelSettingsEdits()
                 AirPlayPersistence.saveWirelessEnabled(this, false)
@@ -2012,7 +2026,8 @@ class CarPlayHostActivity : ComponentActivity() {
         }
         panel.addView(stage)
         val instructions = TextView(this).apply {
-            text = if (wirelessEnabled) getString(R.string.keep_your_iphone_nearby_with_bluetooth_and_wi_fi_on_allow)
+            text = if (dongleEnabled) getString(R.string.settings_dongle_mode_description)
+                else if (wirelessEnabled) getString(R.string.keep_your_iphone_nearby_with_bluetooth_and_wi_fi_on_allow)
                 else getString(R.string.use_a_usb_data_cable_and_unlock_your_iphone_allow_trust_an)
             gravity = Gravity.CENTER
         }
@@ -3470,7 +3485,7 @@ class CarPlayHostActivity : ComponentActivity() {
     private fun persistMenuSettings() {
         AirPlayPersistence.saveHideBydCallPopup(this, hideBydCallPopup)
         AirPlayPersistence.saveSettingsGestureFingers(this, gestureFingerCount)
-        AirPlayPersistence.saveWirelessEnabled(this, wirelessEnabled)
+        if (!dongleEnabled) AirPlayPersistence.saveWirelessEnabled(this, wirelessEnabled)
         AirPlayPersistence.saveMfiTarget(this, mfiTarget)
         AirPlayPersistence.saveMfiI2cPath(this, mfiI2cPath)
         AirPlayPersistence.saveRemoteMfiServer(this, remoteMfiServer)
@@ -6831,6 +6846,7 @@ class CarPlayHostActivity : ComponentActivity() {
             if (wirelessEnabled) res.getString(R.string.starting_airplay_service) else res.getString(R.string.status_attaching_ncm)
         CarPlayStatus.RunningControl -> res.getString(R.string.carplay_control_running)
         CarPlayStatus.ControlEnded -> res.getString(R.string.carplay_control_window_ended)
+        is CarPlayStatus.DongleBringUp -> res.getString(R.string.settings_dongle_status_step, number, count)
         is CarPlayStatus.Failed -> when (startupFailure) {
             WirelessStartupFailure.HOTSPOT_NOT_READY -> res.getString(R.string.hotspot_network_not_ready)
             WirelessStartupFailure.FIRST_TCP_TIMEOUT -> res.getString(R.string.first_tcp_timeout)
