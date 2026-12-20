@@ -1,0 +1,58 @@
+package com.shilapi.relay
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class ControlMessageTest {
+    private fun roundTrip(message: ControlMessage) = assertEquals(message, ControlMessage.decode(message.encode()))
+
+    @Test
+    fun everyMessageRoundTrips() {
+        roundTrip(ControlMessage.HuHello(RelayProtocol.VERSION, "TS8-1234"))
+        roundTrip(
+            ControlMessage.HubHello(
+                RelayProtocol.VERSION,
+                listOf(
+                    SourceInfo("com.shihab.diplay", "DiPlay", byteArrayOf(1, 2, 3)),
+                    SourceInfo("com.example.aa", "Android Auto"),
+                ),
+            ),
+        )
+        roundTrip(ControlMessage.HubHello(RelayProtocol.VERSION, emptyList()))
+        roundTrip(ControlMessage.StartSource("com.shihab.diplay"))
+        roundTrip(ControlMessage.StopSource)
+        ControlMessage.State.entries.forEach { state ->
+            roundTrip(ControlMessage.SourceState("com.shihab.diplay", 1, state, 7, "Waiting for the iPhone… café ✓"))
+        }
+        roundTrip(ControlMessage.Ping(42, 123_456_789_000))
+        roundTrip(ControlMessage.Pong(-1, Long.MAX_VALUE))
+        roundTrip(ControlMessage.Log("hub", "non-ASCII text: café, Ünïcode and emoji 🚗"))
+    }
+
+    @Test
+    fun longLogLineIsCut() {
+        val message = ControlMessage.decode(ControlMessage.Log("hub", "x".repeat(100_000)).encode())
+        assertEquals(8000, (message as ControlMessage.Log).line.length)
+    }
+
+    @Test
+    fun unknownTypeDecodesAsUnknown() {
+        assertEquals(ControlMessage.Unknown(200), ControlMessage.decode(byteArrayOf(200.toByte(), 1, 2)))
+    }
+
+    @Test
+    fun truncatedOrEmptyMessageThrows() {
+        val bytes = ControlMessage.Ping(1, 2).encode()
+        assertThrows(RelayProtocolException::class.java) { ControlMessage.decode(bytes.copyOf(bytes.size - 1)) }
+        assertThrows(RelayProtocolException::class.java) { ControlMessage.decode(ByteArray(0)) }
+    }
+
+    @Test
+    fun unknownSourceStateThrows() {
+        val bytes = ControlMessage.SourceState("a", 1, ControlMessage.State.CONNECTED).encode()
+        // type, then UTF "a" (2-byte length + 1 byte), then channel; the state code follows.
+        bytes[5] = 99
+        assertThrows(RelayProtocolException::class.java) { ControlMessage.decode(bytes) }
+    }
+}

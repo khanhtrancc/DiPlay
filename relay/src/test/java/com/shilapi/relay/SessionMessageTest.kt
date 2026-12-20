@@ -1,0 +1,38 @@
+package com.shilapi.relay
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class SessionMessageTest {
+    private fun roundTrip(message: SessionMessage) = assertEquals(message, SessionMessage.decode(message.encode()))
+
+    @Test
+    fun everyMessageRoundTrips() {
+        roundTrip(SessionMessage.Hello(RelayProtocol.VERSION, "carplay", "DiPlay"))
+        roundTrip(SessionMessage.DisplayCaps(1280, 720, 254, 143, 160, listOf("video/avc", "video/hevc"), true, "vi-VN"))
+        roundTrip(SessionMessage.DisplayCaps(800, 480, 0, 0, 120, emptyList(), false, ""))
+        SessionMessage.SourceStatus.entries.forEach { status ->
+            roundTrip(SessionMessage.Status(status, inCall = status.code % 2 == 0, text = "Waiting for the iPhone… café ✓"))
+        }
+        roundTrip(SessionMessage.End("hub stopped the source"))
+        roundTrip(SessionMessage.Other(17, 3, byteArrayOf(0, 0, 0, 1, 0x65)))
+        roundTrip(SessionMessage.Other(200, 0, ByteArray(0)))
+    }
+
+    @Test
+    fun headerIsTypeThenFlags() {
+        val bytes = SessionMessage.Status(SessionMessage.SourceStatus.RUNNING, true, "").encode()
+        assertEquals(SessionMessage.TYPE_STATUS, bytes[0].toInt())
+        assertEquals(1, bytes[1].toInt())
+    }
+
+    @Test
+    fun rejectsTruncatedAndUnknownValues() {
+        assertThrows(RelayProtocolException::class.java) { SessionMessage.decode(byteArrayOf(1)) }
+        assertThrows(RelayProtocolException::class.java) { SessionMessage.decode(byteArrayOf(SessionMessage.TYPE_HELLO.toByte(), 0, 0)) }
+        assertThrows(RelayProtocolException::class.java) {
+            SessionMessage.decode(byteArrayOf(SessionMessage.TYPE_STATUS.toByte(), 0, 99, 0, 0))
+        }
+    }
+}

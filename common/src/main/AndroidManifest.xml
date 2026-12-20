@@ -75,6 +75,14 @@
         </activity>
         <service android:name="com.shilapi.xcertplay.DiPlaySessionService"
             android:exported="false" android:foregroundServiceType="connectedDevice|microphone|location" />
+        <!-- Phone relay source (docs/PHONE_RELAY.md): the Relay Hub binds it; it only joins the verified hub. -->
+        <service android:name="com.shilapi.xcertplay.relay.RelaySourceService"
+            android:exported="true" android:foregroundServiceType="connectedDevice|microphone"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="com.shilapi.relay.SOURCE" />
+            </intent-filter>
+        </service>
 
         <activity
             android:name="com.shilapi.xcertplay.CarPlayHostActivity"

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Source apps check that the peer of their socket is the Relay Hub (HubIdentity). -->
+    <queries>
+        <package android:name="com.shilapi.relayhub" />
+    </queries>
+</manifest>

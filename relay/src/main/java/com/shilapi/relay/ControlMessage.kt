@@ -1,0 +1,140 @@
+package com.shilapi.relay
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.EOFException
+
+/** A source app the hub can start, as the head unit lists it. */
+class SourceInfo(val id: String, val label: String, val icon: ByteArray = ByteArray(0)) {
+    override fun equals(other: Any?): Boolean =
+        other is SourceInfo && other.id == id && other.label == label && other.icon.contentEquals(icon)
+
+    override fun hashCode(): Int = (id.hashCode() * 31 + label.hashCode()) * 31 + icon.contentHashCode()
+
+    override fun toString(): String = "SourceInfo(id=$id, label=$label, icon=${icon.size} bytes)"
+}
+
+/** Messages on channel 0 between the Relay Hub and the head unit. */
+sealed class ControlMessage {
+    data class HuHello(val version: Int, val huId: String) : ControlMessage()
+    data class HubHello(val version: Int, val sources: List<SourceInfo>) : ControlMessage()
+    data class StartSource(val sourceId: String) : ControlMessage()
+    object StopSource : ControlMessage() {
+        override fun toString() = "StopSource"
+    }
+    data class SourceState(
+        val sourceId: String,
+        val channel: Int,
+        val state: State,
+        val errorCode: Int = 0,
+        val message: String = "",
+    ) : ControlMessage()
+    data class Ping(val nonce: Long, val sentNanos: Long) : ControlMessage()
+    data class Pong(val nonce: Long, val sentNanos: Long) : ControlMessage()
+
+    /** A log line from the phone, for testing while adb cannot reach it. Debug builds only. */
+    data class Log(val origin: String, val line: String) : ControlMessage()
+
+    /** A type this version does not know; ignored so that newer peers can add messages. */
+    data class Unknown(val type: Int) : ControlMessage()
+
+    enum class State(val code: Int) {
+        STARTING(1), CONNECTED(2), STOPPED(3), FAILED(4);
+
+        companion object {
+            fun of(code: Int): State =
+                entries.firstOrNull { it.code == code } ?: throw RelayProtocolException("unknown source state $code")
+        }
+    }
+
+    fun encode(): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).use { out ->
+            when (this) {
+                is HuHello -> {
+                    out.writeByte(TYPE_HU_HELLO); out.writeInt(version); out.writeUTF(huId)
+                }
+                is HubHello -> {
+                    out.writeByte(TYPE_HUB_HELLO); out.writeInt(version); out.writeShort(sources.size)
+                    sources.forEach { source ->
+                        out.writeUTF(source.id); out.writeUTF(source.label)
+                        out.writeInt(source.icon.size); out.write(source.icon)
+                    }
+                }
+                is StartSource -> {
+                    out.writeByte(TYPE_START_SOURCE); out.writeUTF(sourceId)
+                }
+                StopSource -> out.writeByte(TYPE_STOP_SOURCE)
+                is SourceState -> {
+                    out.writeByte(TYPE_SOURCE_STATE); out.writeUTF(sourceId); out.writeByte(channel)
+                    out.writeByte(state.code); out.writeInt(errorCode); out.writeUTF(message)
+                }
+                is Ping -> {
+                    out.writeByte(TYPE_PING); out.writeLong(nonce); out.writeLong(sentNanos)
+                }
+                is Pong -> {
+                    out.writeByte(TYPE_PONG); out.writeLong(nonce); out.writeLong(sentNanos)
+                }
+                is Log -> {
+                    out.writeByte(TYPE_LOG); out.writeUTF(origin); out.writeUTF(line.take(MAX_LOG_CHARS))
+                }
+                is Unknown -> throw IllegalStateException("cannot encode an unknown message")
+            }
+        }
+        return bytes.toByteArray()
+    }
+
+    companion object {
+        private const val TYPE_HU_HELLO = 1
+        private const val TYPE_HUB_HELLO = 2
+        private const val TYPE_START_SOURCE = 3
+        private const val TYPE_STOP_SOURCE = 4
+        private const val TYPE_SOURCE_STATE = 5
+        private const val TYPE_PING = 6
+        private const val TYPE_PONG = 7
+        private const val TYPE_LOG = 8
+
+        /** writeUTF holds at most 65535 bytes; 8000 characters stay below it in any script. */
+        private const val MAX_LOG_CHARS = 8000
+        private const val MAX_ICON_BYTES = 256 * 1024
+
+        fun decode(payload: ByteArray): ControlMessage {
+            if (payload.isEmpty()) throw RelayProtocolException("empty control message")
+            try {
+                DataInputStream(ByteArrayInputStream(payload)).use { input ->
+                    return when (val type = input.readUnsignedByte()) {
+                        TYPE_HU_HELLO -> HuHello(input.readInt(), input.readUTF())
+                        TYPE_HUB_HELLO -> {
+                            val version = input.readInt()
+                            val count = input.readUnsignedShort()
+                            HubHello(version, List(count) {
+                                val id = input.readUTF()
+                                val label = input.readUTF()
+                                val size = input.readInt()
+                                if (size < 0 || size > MAX_ICON_BYTES) throw RelayProtocolException("icon of $size bytes")
+                                SourceInfo(id, label, ByteArray(size).also { input.readFully(it) })
+                            })
+                        }
+                        TYPE_START_SOURCE -> StartSource(input.readUTF())
+                        TYPE_STOP_SOURCE -> StopSource
+                        TYPE_SOURCE_STATE -> SourceState(
+                            sourceId = input.readUTF(),
+                            channel = input.readUnsignedByte(),
+                            state = State.of(input.readUnsignedByte()),
+                            errorCode = input.readInt(),
+                            message = input.readUTF(),
+                        )
+                        TYPE_PING -> Ping(input.readLong(), input.readLong())
+                        TYPE_PONG -> Pong(input.readLong(), input.readLong())
+                        TYPE_LOG -> Log(input.readUTF(), input.readUTF())
+                        else -> Unknown(type)
+                    }
+                }
+            } catch (_: EOFException) {
+                throw RelayProtocolException("truncated control message")
+            }
+        }
+    }
+}

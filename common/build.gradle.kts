@@ -33,6 +33,8 @@ android {
 
 dependencies {
     api(project(":shared"))
+    // Phone relay source (docs/PHONE_RELAY.md): only the files in com.shilapi.xcertplay.relay use it.
+    implementation(project(":relay"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
