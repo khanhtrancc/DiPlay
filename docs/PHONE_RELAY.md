@@ -2,6 +2,8 @@
 
 Trạng thái: **đang làm**. CarPlay từ DiPlay đã chạy trên phone 2 (giả HU) qua hub: hình, tiếng, touch (bước 1–6). Còn phím vô lăng đầy đủ và chạy trên TS8; xem mục 4.
 
+Trạng thái chi tiết, việc tiếp theo và nguyên tắc cho các phiên sau: `docs/PHONE_RELAY_STATUS.md` (giống `docs/STATUS.md` trong Phone-Hub và HU-Controller).
+
 ## 1. Mục tiêu
 
 ```
