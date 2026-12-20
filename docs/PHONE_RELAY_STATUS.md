@@ -31,9 +31,12 @@ from the head unit's menu (DiPlay ⇄ Relay demo and back; CarPlay comes back).
 
 Nothing.
 
-Proposed first: make Relay demo a full test source without an iPhone: a test pattern encoded to H.264
-   on the phone, a dot where the head unit is touched (touch-to-picture latency), and a test tone.
-   Useful on the TS8 to check the decoder, USB bandwidth and latency apart from CarPlay.
+## Next
+
+Proposed first: make Relay demo a full test source without an iPhone: a test pattern encoded to
+H.264 on the phone, a dot where the head unit is touched (touch-to-picture latency), and a test tone.
+Useful on the TS8 to check the decoder, USB bandwidth and latency apart from CarPlay.
+
 1. Run everything on the real head unit (Camry TS8, Android 6.0, 1280 × 720): AOA, decoder latency,
    USB bandwidth, unplug and plug again, phone screen off, stop and start the source.
 2. Pin the hub's signing certificate in DiPlay (`PINNED_HUB_SHA256` in `RelaySourceService` is empty).
