@@ -71,7 +71,7 @@ iPhone ─BT+Wi-Fi─► Phone 1 (Relay Hub + DiPlay nguồn) ══cáp USB═�
   adb -s <phone2> shell am start -n com.shilapi.relaydisplay/.DisplayActivity --ei test_width 1280 --ei test_height 590
   ```
   `--ei test_width 0 --ei test_height 0` để bỏ ghi đè. Áp dụng ở lần mở nguồn sau.
-- **Quyền USB trên phone 2:** Android lưu "luôn cho phép" theo cặp vendor:product. Phone 1 có nhiều danh tính (`22d9:2765` adb, `22d9:2769` mtp+adb, `18d1:2d01` AOA), mỗi cái hỏi một lần; cài lại Relay Display có thể xoá lựa chọn cũ.
+- **Quyền USB trên phone 2:** Android lưu "luôn cho phép" theo cặp vendor:product. Phone 1 có nhiều danh tính (`22d9:2765` adb, `22d9:2769` mtp+adb, `18d1:2d01` AOA), mỗi cái hỏi một lần; cài lại Relay Display có thể xoá lựa chọn cũ. Relay Display chỉ xin quyền khi thiết bị đã ở yên 2 s, để không hỏi cho danh tính tạm lúc phone đổi chế độ USB.
 - **Phone 1 kẹt accessory** (sau khi cài lại app HU hoặc hub khi cáp vẫn cắm): cho phone 1 rời bus rồi về lại `mtp,adb` (về `adb` thì đổi danh tính và phải xin quyền lại):
   ```sh
   adb -s 192.168.1.92:5555 shell "su -c 'setprop sys.usb.config none; sleep 1; setprop sys.usb.config mtp,adb'"
