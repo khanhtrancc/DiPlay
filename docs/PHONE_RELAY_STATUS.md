@@ -19,19 +19,21 @@ iPhone ─BT+Wi-Fi─► DiPlay (source) ─local socket─► Relay Hub ══U
 |---|---|---|
 | Relay protocol library | `relay` in all three repos | Channel frames, control and session messages (video, PCM audio, ducking, touch, keys, keyframe request, appearance), `SessionSender` with control > audio > video priority. Unit tests pass. |
 | Relay Hub | Phone-Hub `app` | Accessory link, lists source apps, binds the one the head unit picks, forwards bytes. Status screen (car screen, app on it, installed apps), Log panel, one log file per connection. |
-| Relay demo source | Phone-Hub `demosource` | Test source without CarPlay. |
+| Relay demo source | Phone-Hub `demosource` | Test source of the control path only: hello, screen size, a status line "demo tick N" each second and a test payload. It sends no video or audio, so the head unit shows only its status screen. |
 | Relay Display | HU-Controller `display` | Foreground service holds the link. Full-screen video with a low-latency decoder, audio per kind with ducking, touch and media keys to the source. Home screen with the phone's state and the source apps; Back while a source plays opens it as a menu to switch or stop the source. Log panel, one log file per connection. |
 | DiPlay source | DiPlay `common/.../xcertplay/relay/` | `RelaySourceService`: CarPlay over WIRELESS for the head unit, video passed through, audio decoded to PCM on the phone, touch and keys to the CarPlay controller. |
 
 Confirmed on the two phones: video, touch, music, Relay Display in the background and back (picture
-returns in about 0.2 s), one USB permission dialog, the new Relay Hub screen.
+returns in about 0.2 s), one USB permission dialog, the new Relay Hub screen, switching sources
+from the head unit's menu (DiPlay ⇄ Relay demo and back; CarPlay comes back).
 
 ## In progress
 
-- Switching sources from the head unit's menu (DiPlay ⇄ Relay demo): built, not yet tried by hand.
+Nothing.
 
-## Next
-
+. Proposed: make Relay demo a full test source without an iPhone: a test pattern encoded to H.264
+   on the phone, a dot where the head unit is touched (touch-to-picture latency), and a test tone.
+   Useful on the TS8 to check the decoder, USB bandwidth and latency apart from CarPlay.
 1. Run everything on the real head unit (Camry TS8, Android 6.0, 1280 × 720): AOA, decoder latency,
    USB bandwidth, unplug and plug again, phone screen off, stop and start the source.
 2. Pin the hub's signing certificate in DiPlay (`PINNED_HUB_SHA256` in `RelaySourceService` is empty).
