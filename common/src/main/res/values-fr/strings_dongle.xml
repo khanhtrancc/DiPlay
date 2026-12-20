@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_dongle_mode">Dongle CarPlay sur ce téléphone (expérimental)</string>
+    <string name="settings_dongle_mode_description">Pour un téléphone rooté avec un dongle CarPlay sans fil branché : DiPlay joue le rôle de la voiture et affiche CarPlay ici. Nécessite l\'accès root. Tant que cette option est choisie, chaque connexion utilise le dongle. S\'applique à la prochaine connexion.</string>
+    <string name="settings_dongle_status_step">Configuration du dongle CarPlay : étape %1$d sur %2$d</string>
+</resources>
