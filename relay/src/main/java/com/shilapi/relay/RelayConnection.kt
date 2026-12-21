@@ -29,7 +29,12 @@ class RelayConnection(private val link: RelayUsbLink) : Closeable {
         if (closed) throw IOException("relay connection closed")
         val started = System.nanoTime()
         writer.write(channel, payload)
-        slowestWriteNanos.accumulateAndGet(System.nanoTime() - started, ::maxOf)
+        val took = System.nanoTime() - started
+        // A compare-and-set loop: AtomicLong.accumulateAndGet needs Android 7.
+        while (true) {
+            val slowest = slowestWriteNanos.get()
+            if (took <= slowest || slowestWriteNanos.compareAndSet(slowest, took)) break
+        }
         framesOut.incrementAndGet()
         bytesOut.addAndGet(payload.size.toLong())
     }

@@ -288,7 +288,10 @@ Kiểm mỗi bước:
 | 2026-12-20 | Lỗi đã gặp | `setNightMode` của DiPlay gọi mạng trên main thread → phiên CarPlay đóng liên tục (đã chuyển sang luồng riêng). DiPlay báo "Connecting" khi phiên đã chạy → HU từng xoá hình (nguồn bỏ trạng thái này khi phiên đang chạy, HU không reset hình theo trạng thái). Lệnh `forceKeyFrame` gửi iPhone trên main thread khi HU xin keyframe (mở lại app HU từ nền) → phiên đóng và nối lại 3–5 s (đã chuyển sang luồng riêng) |
 | 2026-12-20 | App HU xuống nền rồi mở lại | Tiếng chạy tiếp khi ở nền; mở lại thì hình về sau ~0,2 s (một keyframe), phiên không đứt |
 
-## 9. Sau này: open-headunit làm nguồn thứ hai
+## 9. open-headunit làm nguồn thứ hai (đã code, chưa chạy thử trên máy)
+
+Trạng thái: open-headunit có `RelaySourceService` (`app/.../openheadunit/relay/`) và bản chép thư viện `relay`. Build, lint và test đơn vị đã qua; chưa chạy thật trên hai phone. Cách làm: khi HU chọn Android Auto và gửi `DISPLAY_CAPS`, service đặt màn HU làm màn của phiên (`RelayBridge`), rồi khởi động kết nối Android Auto sẵn có của app (kiểu người dùng đã cài: không dây, Nearby, USB host) không mở màn chiếu trên phone. Hình chính đi thẳng từ `AapVideo` sang HU không giải mã; PCM audio đi thẳng từ `AapAudio` (ép PCM, không AAC); touch, phím và ngày/đêm của HU thành input Android Auto; `KEYFRAME_REQUEST` thành nudge video focus, rồi một vòng nhả/lấy lại focus nếu chưa có keyframe.
+
 
 - open-headunit thêm service lọc action `com.shilapi.relay.SOURCE` và chép thư viện `relay`. Hub tự thấy nó.
 - Chế độ relay: chạy bằng service, gửi NAL video và PCM vào phiên thay vì đưa vào decoder; nhận `TOUCH`/`KEY` và ánh xạ sang Android Auto.

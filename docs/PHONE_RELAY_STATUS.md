@@ -4,7 +4,7 @@ Shared by the three repos of the phone relay. Keep the copies in Phone-Hub, HU-C
 (`docs/PHONE_RELAY_STATUS.md`) the same, and update them at the end of every work session.
 The design and the measurements are in DiPlay's `docs/PHONE_RELAY.md`.
 
-Last update: 2026-12-20.
+Last update: 2026-12-21 (Android Auto through the relay: re-selecting it, its projection screen on phone 1, hub with the screen off).
 
 ## What runs today
 
@@ -20,12 +20,42 @@ iPhone ─BT+Wi-Fi─► DiPlay (source) ─local socket─► Relay Hub ══U
 | Relay protocol library | `relay` in all three repos | Channel frames, control and session messages (video, PCM audio, ducking, touch, keys, keyframe request, appearance), `SessionSender` with control > audio > video priority. Unit tests pass. |
 | Relay Hub | Phone-Hub `app` | Accessory link, lists source apps, binds the one the head unit picks, forwards bytes. Status screen (car screen, app on it, installed apps), Log panel, one log file per connection. |
 | Relay demo source | Phone-Hub `demosource` | Test source of the control path only: hello, screen size, a status line "demo tick N" each second and a test payload. It sends no video or audio, so the head unit shows only its status screen. |
-| Relay Display | HU-Controller `display` | Foreground service holds the link. Full-screen video with a low-latency decoder, audio per kind with ducking, touch and media keys to the source. Home screen with the phone's state and the source apps; Back while a source plays opens it as a menu to switch or stop the source. Log panel, one log file per connection. |
+| Relay Display | HU-Controller `display` | Foreground service holds the link. Full-screen video with a low-latency decoder, audio per kind with ducking, touch and media keys to the source. Home screen with the phone's state and the source apps; Back while a source plays opens it as a menu to switch or stop the source. Log panel, one log file per connection. Waits up to 60 s for the hub's first answer (the phone's USB dialog for Relay Hub) and says so on the home screen; 5 s link timeout after that. Exit button stops the service and closes the app. |
 | DiPlay source | DiPlay `common/.../xcertplay/relay/` | `RelaySourceService`: CarPlay over WIRELESS for the head unit, video passed through, audio decoded to PCM on the phone, touch and keys to the CarPlay controller. |
+| Android Auto source | open-headunit `relay/` (copy of the library) and `app/.../openheadunit/relay/` | `RelaySourceService`: starts the app's normal Android Auto connection with no projection screen, passes the main video's H.264/H.265 through and the PCM audio, turns the head unit's touch and keys into Android Auto input. Builds, lint and unit tests pass; **not run on the phones yet**. |
 
 Confirmed on the two phones: video, touch, music, Relay Display in the background and back (picture
 returns in about 0.2 s), one USB permission dialog, the new Relay Hub screen, switching sources
 from the head unit's menu (DiPlay ⇄ Relay demo and back; CarPlay comes back).
+
+Findings 2026-12-20 (A37f Android 5.1, Samsung A10 Android 11 as head unit; CPH1912 as phone 1):
+- Reinstalling Relay Hub (debug -> release signed with the WifiShare key) drops the phone's "use by default"
+  choice, so the USB dialog for Relay Hub shows again. Relay Display used to give up after 5 s while it was open.
+- OPPO/ColorOS phones come up in a "midi" charging config (USB audio class 1, subclass 3). `usb_device_filter.xml`
+  matches only class 6 and 255, so Relay Display is not started on plug-in; open it first. Not changed yet.
+- A37f at 8-15 % battery gives weak OTG power: the phone read 4.47 V, was seen as a charger, and
+  enumeration failed with -71.
+
+Findings 2026-12-21 (Android Auto from open-headunit; Android Auto ran on phone 2, the head unit stand-in):
+- Android Auto on the same phone as Relay Display routes all media of that phone, Relay Display's AudioTrack
+  included, to Remote Submix: no sound, and the sound loops back into Android Auto. A test setup problem; on the
+  real head unit Android Auto runs on another phone. Use a third phone for Android Auto to hear it.
+- Switching back to Android Auto from the head unit's menu showed nothing: the relay ends the Android Auto session
+  as a user exit, so open-headunit stopped looking for the phone, and `ACTION_START_WIRELESS` was refused as
+  "already initialized". `RelaySourceService` now sends `ACTION_START_WIRELESS_SCAN` (clears the user exit,
+  re-arms, looks for the phone). Built and installed; not yet confirmed on the phones.
+- open-headunit's projection screen on phone 1 stayed on "Android Auto is starting" and asked for a keyframe
+  every 1.5 s, since the picture goes to the relay. It now closes itself with a toast while a relay session runs.
+- Android Auto came from a third phone (Samsung A10, 192.168.1.187) running Android Auto's head unit server.
+  Relay Display auto-started Android Auto and the driver tapped it again 2 s later; the restart cut the
+  Android Auto session in its handshake, and the head unit server then stopped accepting connections
+  (open-headunit: `peer_silent`; the server's accept queue full). Restart the head unit server on that phone.
+  Relay Display now ignores a tap on the source that is still starting (a tap while it plays still resumes it).
+- No sound from Android Auto on the A10 in one session, sound in another: the 13:29 session ran PCM, the 13:52
+  session AAC. open-headunit's 2.4 GHz cap (`NarrowBandProfilePolicy`) can announce AAC even with Use AAC Audio
+  off, and the relay drops AAC. `ServiceDiscoveryResponse.announcesAac` now returns false while a relay session runs.
+- Relay Hub no longer keeps phone 1's screen on: a partial wake lock keeps it forwarding with the screen off
+  (`FLAG_KEEP_SCREEN_ON` removed from its screen). Not yet tried with the screen off; watch the source's Wi-Fi.
 
 ## In progress
 
@@ -43,20 +73,29 @@ Useful on the TS8 to check the decoder, USB bandwidth and latency apart from Car
 3. Try Siri, phone calls and the microphone through the relay.
 4. Steering-wheel keys: long press (Siri hold), and the head unit's own key events.
 5. Location to the iPhone is off in relay mode; decide whether the head unit should send its GPS.
-6. A second source: open-headunit (Android Auto), see `docs/PHONE_RELAY.md`, section 9.
+6. Run open-headunit as the second source on the two phones (Android Auto phone -> phone 1 -> head unit): check the
+   connection mode it arms (wireless, Nearby, USB host), the picture size (the head unit's screen decides the
+   resolution Android Auto offers), keyframes after the head unit's decoder restarts (Android Auto cannot be asked
+   for one; the source nudges and then cycles the video focus), touch mapping, and PCM audio kinds and ducking.
+   The head unit's source bar (CarPlay | Android Auto) comes from `HUB_HELLO`; check it lists both.
 
 ## Rules for the next sessions
 
 - **The head unit runs Android 6 to 10.** Optimize and test for those versions, not for the test
-  phone. minSdk 23, no AndroidX or other dependencies in `display`. Guard newer APIs with a version
-  check; `lintDebug` must pass (it catches `NewApi`). Phone 2 numbers (for example decode time) do not
+  phone. `display` and `relay` have minSdk 19 so that the app also runs on Android 4.4 head units;
+  keep the Android 6+ paths as the tuned ones and give older versions a plain fallback. No AndroidX
+  or other dependencies in `display`. Guard newer APIs with a version check; `lintDebug` of both
+  `display` and `relay` must pass (it catches `NewApi`). Phone 2 numbers (for example decode time) do not
   hold for the head unit.
-- **`relay` is one library in three repos.** Change Phone-Hub, HU-Controller and DiPlay together and
-  check that they match (`diff -r Phone-Hub/relay/src HU-Controller/relay/src` and the same against
-  `DiPlay/relay/src`).
+- **`relay` is one library in four repos.** Change Phone-Hub, HU-Controller, DiPlay and open-headunit together
+  and check that they match (`diff -r Phone-Hub/relay/src HU-Controller/relay/src` and the same against
+  `DiPlay/relay/src` and `open-headunit/relay/src`).
 - **USB only** between phone and head unit; no network.
 - **The hub only forwards bytes.** Anything that depends on the source (CarPlay, Android Auto) lives in
   the source app, so a new source needs no hub change.
+- **open-headunit changes stay small** too: new code in `app/.../openheadunit/relay/`, and a few one-line hooks that ask
+  `RelayBridge.isActive` (screen geometry, main video lane, audio lane and codec, video-focus grant, projection raise).
+  Outside a relay session `isActive` is false and nothing changes.
 - **DiPlay changes stay small**, so DiPlay can take new versions from `origin`: new code in
   `common/src/main/java/com/shilapi/xcertplay/relay/`, hooks only in `settings.gradle.kts`,
   `common/build.gradle.kts` and the `common` manifest. No change to DiPlay's own screens, settings or
