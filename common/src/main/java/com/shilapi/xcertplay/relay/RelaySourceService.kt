@@ -68,18 +68,39 @@ class RelaySourceService : Service() {
             },
         )
         val status: (SourceStatus, String) -> Unit = { state, text -> sender.send(SessionMessage.Status(state, false, text)) }
+        var screen: SessionMessage.DisplayCaps? = null
+        val startCarPlay = {
+            screen?.let { caps ->
+                carPlay?.close()
+                val next = RelayCarPlay(this, caps, sender, status, ::log)
+                router = RelayInputRouter({ next.inputTarget }, next.videoWidth, next.videoHeight)
+                carPlay = next
+                status(SourceStatus.WAITING_FOR_PHONE, "Starting CarPlay")
+                next.start()
+            }
+            Unit
+        }
+        val sendWifiConfig = {
+            val config = RelayWifiMode.config(this)
+            log("wifi: $config")
+            sender.send(config)
+        }
         try {
             sender.send(SessionMessage.Hello(RelayProtocol.VERSION, "carplay", "DiPlay"))
+            sendWifiConfig()
             while (true) {
                 when (val message = session.read() ?: break) {
                     is SessionMessage.DisplayCaps -> {
                         log("head unit screen: $message")
-                        carPlay?.close()
-                        val next = RelayCarPlay(this, message, sender, status, ::log)
-                        router = RelayInputRouter({ next.inputTarget }, next.videoWidth, next.videoHeight)
-                        carPlay = next
-                        status(SourceStatus.WAITING_FOR_PHONE, "Starting CarPlay")
-                        next.start()
+                        screen = message
+                        startCarPlay()
+                    }
+                    is SessionMessage.SetWifiMode -> {
+                        log("wifi mode set to ${message.mode}; restarting CarPlay")
+                        RelayWifiMode.choose(this, message.mode, message.ssid, message.password)
+                        sendWifiConfig()
+                        // The controller reads the setting when it starts.
+                        startCarPlay()
                     }
                     is SessionMessage.Touch -> router?.touch(message)
                     is SessionMessage.Key -> router?.key(message)

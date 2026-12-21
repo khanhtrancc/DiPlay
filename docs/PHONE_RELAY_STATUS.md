@@ -57,6 +57,26 @@ Findings 2026-12-21 (Android Auto from open-headunit; Android Auto ran on phone 
 - Relay Hub no longer keeps phone 1's screen on: a partial wake lock keeps it forwarding with the screen off
   (`FLAG_KEEP_SCREEN_ON` removed from its screen). Not yet tried with the screen off; watch the source's Wi-Fi.
 
+Wi-Fi link (2026-12-21): the head unit's menu now sets how the source phone and the car phone (the one running Android Auto or
+CarPlay) share a network: shared Wi-Fi, the car phone's hotspot, or the hotspot of the phone that runs the source app.
+New session messages `WifiConfig` (source -> head unit: offered links, current link, links that need a name and password,
+stored name) and `SetWifiMode` (head unit -> source: link, name, password; blank keeps what is stored). The source stores
+the choice in its own settings and starts again. open-headunit: `RelayWifiMode` maps to `HeadunitServerNetwork` (Auto) or
+`HelperStrategy` (Helper); other wireless modes offer nothing; only the source hotspot takes a name and password
+(`hotspotSsid`, `hotspotPassword`). DiPlay: `RelayWifiMode` maps to `WirelessHotspotMode` (source hotspot = MANUAL; shared
+Wi-Fi and car phone hotspot both = EXISTING_WIFI, DiPlay runs them the same way), name and password go to the manual hotspot
+or existing Wi-Fi settings. Relay Display keeps the last 5 networks typed (name and password, private preferences) as
+quick picks. Unit tests, build and lint pass; **not run on the phones yet**.
+
+Findings 2026-12-21 (evening, DiPlay stopped connecting): the hub's session with the head unit was made again (21:02:20) while Relay Display kept
+its old one, so no hello was sent on the new session; the hub had no source and dropped every command ("frame for channel 2 with no running
+source"), and Relay Display still showed DiPlay as starting and ignored taps on it. Fix: the hub sends its source list on its own when no hello
+arrives within 3 s, and Relay Display clears the source it shows as active when a hub hello arrives. Installed on both phones; the phone shows the
+USB dialog for Relay Hub again after the reinstall (tick "Use by default"). Not yet confirmed that the link recovers by itself.
+Also: DiPlay in the source-hotspot mode (MANUAL) needs the phone's hotspot turned on by hand and its name and password entered; until then it
+reports "The car hotspot is off". With shared Wi-Fi the iPhone's link to the router showed 72 ms average ping (3 ms min, 208 ms max), and
+the CarPlay control socket was closed by the iPhone 4-7 s into each session.
+
 ## In progress
 
 Nothing.

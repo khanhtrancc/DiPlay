@@ -90,6 +90,25 @@ sealed class SessionMessage {
     /** Head unit → source: the head unit's day/night state. */
     data class Appearance(val night: Boolean) : SessionMessage()
 
+    /**
+     * Source → head unit: how the source's Wi-Fi link to the car phone can be set up. [supported] are the
+     * modes the source offers and [current] the one it uses now (null when it is none of them).
+     * [credentialModes] are the modes that need a network name and password typed in; [ssid] is the name
+     * stored for [current] (the password is never sent back).
+     */
+    data class WifiConfig(
+        val supported: List<WifiLinkMode>,
+        val current: WifiLinkMode?,
+        val credentialModes: List<WifiLinkMode> = emptyList(),
+        val ssid: String = "",
+    ) : SessionMessage()
+
+    /**
+     * Head unit → source: use [mode] for the Wi-Fi link to the car phone; the source applies it and reconnects.
+     * A blank [ssid] or [password] keeps what the source has stored.
+     */
+    data class SetWifiMode(val mode: WifiLinkMode, val ssid: String = "", val password: String = "") : SessionMessage()
+
     /** A message this version does not decode. */
     class Other(val type: Int, val flags: Int, val body: ByteArray) : SessionMessage() {
         override fun equals(other: Any?): Boolean =
@@ -106,6 +125,22 @@ sealed class SessionMessage {
         companion object {
             fun of(code: Int): SourceStatus =
                 entries.firstOrNull { it.code == code } ?: throw RelayProtocolException("unknown source status $code")
+        }
+    }
+
+    /** How the source and the car phone (the one running Android Auto or CarPlay) share a network. */
+    enum class WifiLinkMode(val code: Int) {
+        /** A Wi-Fi network both already share (home, router, or any common LAN). */
+        COMMON_WIFI(1),
+
+        /** The car phone's own hotspot; the source's phone joins it. */
+        CAR_PHONE_HOTSPOT(2),
+
+        /** The hotspot of the phone that runs the source app; the car phone joins it. */
+        SOURCE_HOTSPOT(3);
+
+        companion object {
+            fun of(code: Int): WifiLinkMode? = entries.firstOrNull { it.code == code }
         }
     }
 
@@ -204,6 +239,17 @@ sealed class SessionMessage {
                 is Appearance -> {
                     out.writeByte(TYPE_APPEARANCE); out.writeByte(if (night) FLAG_NIGHT else 0)
                 }
+                is WifiConfig -> {
+                    out.writeByte(TYPE_WIFI_CONFIG); out.writeByte(0)
+                    out.writeByte(current?.code ?: 0)
+                    out.writeByte(supported.size); supported.forEach { out.writeByte(it.code) }
+                    out.writeByte(credentialModes.size); credentialModes.forEach { out.writeByte(it.code) }
+                    out.writeUTF(ssid)
+                }
+                is SetWifiMode -> {
+                    out.writeByte(TYPE_SET_WIFI_MODE); out.writeByte(0); out.writeByte(mode.code)
+                    out.writeUTF(ssid); out.writeUTF(password)
+                }
                 is Other -> {
                     out.writeByte(type); out.writeByte(flags); out.write(body)
                 }
@@ -228,6 +274,8 @@ sealed class SessionMessage {
         const val TYPE_KEY = 12
         const val TYPE_KEYFRAME_REQUEST = 13
         const val TYPE_APPEARANCE = 14
+        const val TYPE_WIFI_CONFIG = 15
+        const val TYPE_SET_WIFI_MODE = 16
 
         private const val HEADER = 2
         private const val FLAG_NIGHT = 1
@@ -303,6 +351,14 @@ sealed class SessionMessage {
                         TYPE_KEY -> KeyAction.of(input.readUnsignedByte())?.let { Key(it, flags and FLAG_DOWN != 0) } ?: other()
                         TYPE_KEYFRAME_REQUEST -> KeyframeRequest
                         TYPE_APPEARANCE -> Appearance(flags and FLAG_NIGHT != 0)
+                        TYPE_WIFI_CONFIG -> {
+                            val current = WifiLinkMode.of(input.readUnsignedByte())
+                            // A mode this version does not know is left out of the list.
+                            val supported = List(input.readUnsignedByte()) { WifiLinkMode.of(input.readUnsignedByte()) }.filterNotNull()
+                            val credentialModes = List(input.readUnsignedByte()) { WifiLinkMode.of(input.readUnsignedByte()) }.filterNotNull()
+                            WifiConfig(supported, current, credentialModes, input.readUTF())
+                        }
+                        TYPE_SET_WIFI_MODE -> WifiLinkMode.of(input.readUnsignedByte())?.let { SetWifiMode(it, input.readUTF(), input.readUTF()) } ?: other()
                         else -> other()
                     }
                 }

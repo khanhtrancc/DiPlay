@@ -16,8 +16,26 @@ class SessionMessageTest {
             roundTrip(SessionMessage.Status(status, inCall = status.code % 2 == 0, text = "Waiting for the iPhone… café ✓"))
         }
         roundTrip(SessionMessage.End("hub stopped the source"))
+        roundTrip(SessionMessage.WifiConfig(SessionMessage.WifiLinkMode.entries, SessionMessage.WifiLinkMode.SOURCE_HOTSPOT))
+        roundTrip(SessionMessage.WifiConfig(emptyList(), null))
+        roundTrip(
+            SessionMessage.WifiConfig(
+                SessionMessage.WifiLinkMode.entries, SessionMessage.WifiLinkMode.COMMON_WIFI,
+                listOf(SessionMessage.WifiLinkMode.COMMON_WIFI, SessionMessage.WifiLinkMode.SOURCE_HOTSPOT), "Car café ✓",
+            ),
+        )
+        SessionMessage.WifiLinkMode.entries.forEach { roundTrip(SessionMessage.SetWifiMode(it)) }
+        roundTrip(SessionMessage.SetWifiMode(SessionMessage.WifiLinkMode.SOURCE_HOTSPOT, "CarNet", "pässword1"))
         roundTrip(SessionMessage.Other(17, 3, byteArrayOf(0, 0, 0, 1, 0x65)))
         roundTrip(SessionMessage.Other(200, 0, ByteArray(0)))
+    }
+
+    @Test
+    fun unknownWifiModesAreIgnored() {
+        val config = SessionMessage.decode(byteArrayOf(SessionMessage.TYPE_WIFI_CONFIG.toByte(), 0, 99, 2, 1, 98, 0, 0, 0))
+        assertEquals(SessionMessage.WifiConfig(listOf(SessionMessage.WifiLinkMode.COMMON_WIFI), null), config)
+        val set = SessionMessage.decode(byteArrayOf(SessionMessage.TYPE_SET_WIFI_MODE.toByte(), 0, 99))
+        assertEquals(SessionMessage.Other(SessionMessage.TYPE_SET_WIFI_MODE, 0, byteArrayOf(99)), set)
     }
 
     @Test
