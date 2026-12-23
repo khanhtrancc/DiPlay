@@ -1,6 +1,6 @@
 # Phone relay: status
 
-Shared by the three repos of the phone relay. Keep the copies in Phone-Hub, HU-Controller and DiPlay
+Shared by the repos of the phone relay. Keep the copies in Phone-Relay and DiPlay
 (`docs/PHONE_RELAY_STATUS.md`) the same, and update them at the end of every work session.
 The design and the measurements are in DiPlay's `docs/PHONE_RELAY.md`.
 
@@ -18,9 +18,9 @@ iPhone ─BT+Wi-Fi─► DiPlay (source) ─local socket─► Relay Hub ══U
 | Part | Repo, module | State |
 |---|---|---|
 | Relay protocol library | `relay` in all three repos | Channel frames, control and session messages (video, PCM audio, ducking, touch, keys, keyframe request, appearance), `SessionSender` with control > audio > video priority. Unit tests pass. |
-| Relay Hub | Phone-Hub `app` | Accessory link, lists source apps, binds the one the head unit picks, forwards bytes. Status screen (car screen, app on it, installed apps), Log panel, one log file per connection. |
-| Relay demo source | Phone-Hub `demosource` | Test source of the control path only: hello, screen size, a status line "demo tick N" each second and a test payload. It sends no video or audio, so the head unit shows only its status screen. |
-| Relay Display | HU-Controller `display` | Foreground service holds the link. Full-screen video with a low-latency decoder, audio per kind with ducking, touch and media keys to the source. Home screen with the phone's state and the source apps; Back while a source plays opens it as a menu to switch or stop the source. Log panel, one log file per connection. Waits up to 60 s for the hub's first answer (the phone's USB dialog for Relay Hub) and says so on the home screen; 5 s link timeout after that. Exit button stops the service and closes the app. |
+| Relay Hub | Phone-Relay `relay-hub` | Accessory link, lists source apps, binds the one the head unit picks, forwards bytes. Status screen (car screen, app on it, installed apps), Log panel, one log file per connection. |
+| Relay demo source | Phone-Relay `relay-demo` | Test source of the control path only: hello, screen size, a status line "demo tick N" each second and a test payload. It sends no video or audio, so the head unit shows only its status screen. |
+| Relay Display | Phone-Relay `relay-display` | Foreground service holds the link. Full-screen video with a low-latency decoder, audio per kind with ducking, touch and media keys to the source. Home screen with the phone's state and the source apps; Back while a source plays opens it as a menu to switch or stop the source. Log panel, one log file per connection. Waits up to 60 s for the hub's first answer (the phone's USB dialog for Relay Hub) and says so on the home screen; 5 s link timeout after that. Exit button stops the service and closes the app. |
 | DiPlay source | DiPlay `common/.../xcertplay/relay/` | `RelaySourceService`: CarPlay over WIRELESS for the head unit, video passed through, audio decoded to PCM on the phone, touch and keys to the CarPlay controller. |
 | Android Auto source | open-headunit `relay/` (copy of the library) and `app/.../openheadunit/relay/` | `RelaySourceService`: starts the app's normal Android Auto connection with no projection screen, passes the main video's H.264/H.265 through and the PCM audio, turns the head unit's touch and keys into Android Auto input. Builds, lint and unit tests pass; **not run on the phones yet**. |
 
@@ -119,14 +119,14 @@ Useful on the TS8 to check the decoder, USB bandwidth and latency apart from Car
 ## Rules for the next sessions
 
 - **The head unit runs Android 6 to 10.** Optimize and test for those versions, not for the test
-  phone. `display` and `relay` have minSdk 19 so that the app also runs on Android 4.4 head units;
+  phone. `relay-display` and `relay` have minSdk 19 so that the app also runs on Android 4.4 head units;
   keep the Android 6+ paths as the tuned ones and give older versions a plain fallback. No AndroidX
-  or other dependencies in `display`. Guard newer APIs with a version check; `lintDebug` of both
-  `display` and `relay` must pass (it catches `NewApi`). Phone 2 numbers (for example decode time) do not
+  or other dependencies in `relay-display`. Guard newer APIs with a version check; `lintDebug` of both
+  `relay-display` and `relay` must pass (it catches `NewApi`). Phone 2 numbers (for example decode time) do not
   hold for the head unit.
-- **`relay` is one library in four repos.** Change Phone-Hub, HU-Controller, DiPlay and open-headunit together
-  and check that they match (`diff -r Phone-Hub/relay/src HU-Controller/relay/src` and the same against
-  `DiPlay/relay/src` and `open-headunit/relay/src`).
+- **`relay` is one library in three repos.** Change Phone-Relay, DiPlay and open-headunit together
+  and check that they match (`diff -r Phone-Relay/relay/src DiPlay/relay/src` and the same against
+  `open-headunit/relay/src`).
 - **USB only** between phone and head unit; no network.
 - **The hub only forwards bytes.** Anything that depends on the source (CarPlay, Android Auto) lives in
   the source app, so a new source needs no hub change.
