@@ -4,7 +4,7 @@ Shared by the three repos of the phone relay. Keep the copies in Phone-Hub, HU-C
 (`docs/PHONE_RELAY_STATUS.md`) the same, and update them at the end of every work session.
 The design and the measurements are in DiPlay's `docs/PHONE_RELAY.md`.
 
-Last update: 2026-12-21 (Android Auto through the relay: re-selecting it, its projection screen on phone 1, hub with the screen off).
+Last update: 2026-12-23 (Relay Hub no longer blocks accessory mode after the cable is pulled).
 
 ## What runs today
 
@@ -76,6 +76,23 @@ USB dialog for Relay Hub again after the reinstall (tick "Use by default"). Not 
 Also: DiPlay in the source-hotspot mode (MANUAL) needs the phone's hotspot turned on by hand and its name and password entered; until then it
 reports "The car hotspot is off". With shared Wi-Fi the iPhone's link to the router showed 72 ms average ping (3 ms min, 208 ms max), and
 the CarPlay control socket was closed by the iPhone 4-7 s into each session.
+
+Findings 2026-12-23 (PC as head unit, HUC-Win): after a gap of just over 5 s the hub ended its session and stopped its service. Android sent no
+new "accessory attached" intent when the PC made the link again, and bringing Relay Hub's open screen back did not start the service either, so the PC
+waited until Relay Hub was killed and opened. Relay Hub's service now stays up when a link ends and opens the next one itself (`ReconnectPolicy`:
+0.5 s, then up to 4 s between attempts; no limit while a head unit is attached, 10 minutes without one). Only "Disconnect from the car screen" stops
+it at once. A link that has not heard the head unit yet waits 15 s instead of 5, gets no log file and does not show as connected; USB is reset at
+most once until the head unit is heard again. Unit tests, build and lint pass; **not run on the phones yet**.
+
+Findings 2026-12-23 (phone moved from the PC to phone 2, no connection): the new reconnect opened the link again 0.5 s after the cable was pulled, while
+Android still listed the accessory (it does for about 1 s), and the detach news was ignored because the link was new. That read then waits in the
+kernel (`acc_read`) even after its file is closed and keeps `/dev/usb_accessory` busy, so Android logs "could not open /dev/usb_accessory" and
+ignores every request to switch to accessory mode until Relay Hub's process ends. Relay Hub now waits 2.5 s after a link ends (not when Android
+announces a head unit), acts on the detach when no accessory is listed any more, does not trust a listed accessory when the `USB_STATE` broadcast shows
+another mode or no cable (`UsbMode`; seen after `setprop sys.usb.config`), and as a last resort ends its own process when the old read is still
+stuck after 3 s with no head unit attached. Relay Display asks a phone that did not switch again, every 5 s, up to 6 times.
+Unit tests, build and lint pass. CarPlay came back on phone 2 with the first version of this fix; **pulling the cable has not been tried yet
+with the final one** (the one with `UsbMode`).
 
 ## In progress
 
