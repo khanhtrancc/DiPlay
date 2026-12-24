@@ -15,6 +15,20 @@ Run the full CI command from `.github/workflows/android.yml` only when the user 
 
 Set `ANDROID_HOME` or `local.properties` if Gradle cannot find the SDK.
 
+## Merging upstream: the phone relay comes first
+
+This fork exists for the phone relay (`docs/PHONE_RELAY.md`). Take new upstream code, but keep the relay working:
+
+1. When upstream code and relay code conflict, keep the relay's behavior and fit the upstream change around it.
+2. A merge without conflicts can still break the relay. Read the upstream changes in the code that the relay
+   uses or hooks into (the `relay` package in `common`, `CarPlayController`, the AirPlay session and media engine), and keep their new behavior from ending or degrading a relay session.
+3. Outside a relay session, keep upstream's behavior unchanged. Keep the relay's changes to upstream files small.
+4. Ask the user when you cannot decide: for example when keeping the relay means dropping an upstream feature
+   or fix, when both sides changed the same behavior on purpose, or when only a test on real phones can tell.
+   Say what each choice costs. Do not guess, and do not push the merge before the answer.
+5. Run the checks after the merge, and check that the `relay` library still matches in Phone-Relay, DiPlay and
+   open-headunit.
+
 ## Adding or moving a setting
 
 The Settings screen is grouped by driver goal, not by implementation.

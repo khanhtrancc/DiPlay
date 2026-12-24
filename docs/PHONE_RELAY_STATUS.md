@@ -28,6 +28,14 @@ Confirmed on the two phones: video, touch, music, Relay Display in the backgroun
 returns in about 0.2 s), one USB permission dialog, the new Relay Hub screen, switching sources
 from the head unit's menu (DiPlay ⇄ Relay demo and back; CarPlay comes back).
 
+Upstream merge 2026-12-24 (DiPlay 0.2.23, open-headunit main; tests only, not run on the phones):
+- open-headunit now tells the Android Auto phone to pause when another app takes the source phone's audio focus,
+  and gives up video focus when the driver leaves Android Auto. Both are off while a relay session runs: the
+  sound and the picture are on the head unit.
+- DiPlay's two new experimental connection options (offer every address, limit control connections) also apply
+  to a relay session. Both are off by default.
+- The rule for later merges, relay first and ask when unsure, is in the `AGENTS.md` of DiPlay and open-headunit.
+
 Findings 2026-12-20 (A37f Android 5.1, Samsung A10 Android 11 as head unit; CPH1912 as phone 1):
 - Reinstalling Relay Hub (debug -> release signed with the WifiShare key) drops the phone's "use by default"
   choice, so the USB dialog for Relay Hub shows again. Relay Display used to give up after 5 s while it was open.

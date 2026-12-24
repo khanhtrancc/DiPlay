@@ -150,6 +150,7 @@ internal class RelayCarPlay(
                 callAtCallRate = AirPlayPersistence.loadCallAtCallRate(context),
                 declareAutomaticAppearance = AirPlayPersistence.loadDeclareAutomaticAppearance(context),
                 mediaSeekKeys = AirPlayPersistence.loadWheelLongPressSeek(context),
+                limitControlConnections = AirPlayPersistence.loadLimitControlConnections(context),
             ).forTransport(wireless = true)
             log(
                 "starting CarPlay for the head unit: ${width}x$height ${caps.widthMm}x${caps.heightMm} mm, " +
@@ -208,6 +209,7 @@ internal class RelayCarPlay(
             hostMac = deviceId.split(":").map { it.toInt(16).toByte() }.toByteArray(),
             wirelessBluetoothDeviceAddress = DiPlayPreferences.phoneAddress(c),
             transport = CarPlayTransport.WIRELESS,
+            offerAllWirelessAddresses = AirPlayPersistence.loadWirelessOfferAllAddresses(c),
             wirelessHotspotMode = AirPlayPersistence.loadWirelessHotspotMode(c),
             wifiP2pPreferredChannel = AirPlayPersistence.loadWifiP2pPreferredChannel(c),
             manualHotspotSsid = AirPlayPersistence.loadManualHotspotSsid(c),
