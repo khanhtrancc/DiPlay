@@ -141,6 +141,66 @@ product name, by ids without one). A disabled device is never asked for permissi
 A refused permission is asked for again only after the phone is plugged in again, or disabled and enabled.
 Unit tests, build and lint pass; **not run on the phones yet**.
 
+## Home button (2026-12-24)
+
+Relay Display (`HomeButton`) and HUC-Win (`Window::home_button`) show a faint round button over the playing source. A tap opens the
+head unit's home screen as a menu, like Back or Esc; a drag moves the button. The place is stored as a share of the free space, so it
+holds on another screen size. Touches that start on the button do not go to the source.
+
+## Wi-Fi and hotspot of the source phone (2026-12-24)
+
+When the driver applies a Wi-Fi link on the head unit, Relay Hub first switches its own phone (`AndroidPhoneNetwork`, `WifiLinkSwitcher`),
+then passes `SetWifiMode` on, so the source app starts again on a network that is already there. The source apps and the head units did not change.
+
+| Link | What Relay Hub does |
+|---|---|
+| Shared Wi-Fi, hotspot of the AA/CarPlay phone | Hotspot off, Wi-Fi on, joins the network typed in on the head unit |
+| Hotspot of Relay Hub | Wi-Fi off, hotspot on with the name and password set on the phone |
+
+- What is already so is left alone. A newer choice replaces one that is still being carried out.
+- The hub offers name and password fields for every link (it rewrites the source's `WifiConfig`) and keeps them in its private preferences.
+  Without a password it uses the network saved on the phone; a saved network cannot be changed by the hub, so its saved password is used.
+- The request to join is made again every 3 s until the phone signs in. On 2026-12-24 the CPH1912 forgot one made 0.1 s after Wi-Fi came on
+  ("sup state UninitializedState"), never tried to join, and the driver was told after 20 s that the network could not be joined.
+- While the phone changes its network the source's own statuses are held back: it only sees its link break ("The car hotspot is off").
+- Errors go to the head unit as a source status and stay there until the source runs: network not saved on the phone, network that cannot be
+  joined (20 s), Wi-Fi or hotspot that does not switch, missing permission.
+- Root first, then the app's own request: ColorOS 5 holds an app's request to turn on Wi-Fi for 10 s and refuses it. The hotspot needs "modify
+  system settings", which the hub gives itself with root; without root its screen shows an Allow button. No app can start the hotspot on
+  Android 11 and later, and Android 10 is untested: the driver is told to do it by hand.
+
+Tried on the CPH1912 (Android 8.1, root) by calling the switch directly: hotspot to saved Wi-Fi, back in about 2 s, unsaved network,
+saved network that is away. **Not tried yet**: the choice made on a head unit, a network with a typed-in password, a phone without root.
+
+## Home screen while a source runs (2026-12-24)
+
+- A home screen the driver opened over the picture, or whose Wi-Fi settings the driver touched, stays until the driver closes it or picks an
+  app. It used to close by itself: applying a Wi-Fi link made the source connect again, and the picture that came back covered the settings.
+  Only a phone that left closes it, so that the next one starts with its picture.
+- The app's card and the line under it tell whether the source has its Android Auto or CarPlay phone. That comes from the source's own status
+  (`RUNNING` once the session is up), not from the picture, which can still stand after the phone has gone.
+
+## Phone state on the head unit (2026-12-24)
+
+Relay Hub tells the head unit its phone's name and network (`ControlMessage.PhoneState`, control message 9): hotspot, Wi-Fi with its name,
+connecting, not connected or off. It looks once a second on its own thread and sends the state after the hello and at every change. An older
+head unit ignores the message and an older hub does not send it, so the protocol version stays 1.
+
+- The home screens of Relay Display and HUC-Win have three parts: the phone with Relay Hub, the source apps, and the Wi-Fi settings in plain colours.
+- When the phone is on another network than the Wi-Fi settings say, the settings ask the driver to apply them again (`PhoneNetworkCheck`,
+  `PhoneState::differs`). Not while the phone is connecting, nor for 45 s after the driver applied a link.
+- The message also carries the name and password of the phone's own hotspot (`HotspotConfig`), read at the first look and each time the hotspot
+  comes on. Up to Android 7 Android tells them; later the hub reads Android's file as root (`softap.conf`, XML from Android 11 on), so without
+  root they stay unknown. The head unit shows them while the hotspot is on. For "Hotspot of Relay Hub" it shows them instead of the fields and
+  sends them to the source, because only the phone can change them; while they are unknown they are typed in as before.
+- Each source app keeps the network it used last on each kind of link: `WifiMemory` on Relay Display, `Settings::link_wifi` in HUC-Win (password
+  encrypted), and `AndroidPhoneNetwork` for a blank name or password. Choosing a link fills it in; the driver can take a recent network or a new
+  one. It is kept when applied.
+- Android 10 and later may hide the network's name from the hub, which has no location permission. The head unit then shows only
+  "Wi-Fi connected", and a wrong network name is not noticed.
+
+**Not tried yet** on a head unit or a phone; only the unit tests ran. Reading ColorOS's hotspot file is a guess from AOSP's format.
+
 ## In progress
 
 Nothing.
@@ -175,7 +235,7 @@ Useful on the TS8 to check the decoder, USB bandwidth and latency apart from Car
   and check that they match (`diff -r Phone-Relay/relay/src DiPlay/relay/src` and the same against
   `open-headunit/relay/src`).
 - **USB only** between phone and head unit; no network.
-- **The hub only forwards bytes.** Anything that depends on the source (CarPlay, Android Auto) lives in
+- **The hub only forwards bytes**, except the Wi-Fi link, for which it switches the phone. Anything else that depends on the source (CarPlay, Android Auto) lives in
   the source app, so a new source needs no hub change.
 - **open-headunit changes stay small** too: new code in `app/.../openheadunit/relay/`, and a few one-line hooks that ask
   `RelayBridge.isActive` (screen geometry, main video lane, audio lane and codec, video-focus grant, projection raise).

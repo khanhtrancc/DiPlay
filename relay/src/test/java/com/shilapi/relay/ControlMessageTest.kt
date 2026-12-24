@@ -27,7 +27,19 @@ class ControlMessageTest {
         }
         roundTrip(ControlMessage.Ping(42, 123_456_789_000))
         roundTrip(ControlMessage.Pong(-1, Long.MAX_VALUE))
+        ControlMessage.Network.entries.forEach { roundTrip(ControlMessage.PhoneState("OPPO CPH1912", it, "Quán cà phê", "Xe của tôi", "12345678")) }
+        assertEquals(
+            listOf<Byte>(9, 0, 1, 'A'.code.toByte(), 5, 0, 0, 0, 0, 0, 0),
+            ControlMessage.PhoneState("A", ControlMessage.Network.HOTSPOT).encode().toList(),
+        )
         roundTrip(ControlMessage.Log("hub", "non-ASCII text: café, Ünïcode and emoji 🚗"))
+    }
+
+    @Test
+    fun phoneStateWithoutTheHotspotIsRead() {
+        val state = ControlMessage.PhoneState("A", ControlMessage.Network.WIFI, "home")
+        val bytes = state.encode()
+        assertEquals(state, ControlMessage.decode(bytes.copyOf(bytes.size - 4)))
     }
 
     @Test

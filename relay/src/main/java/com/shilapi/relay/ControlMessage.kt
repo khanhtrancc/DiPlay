@@ -34,6 +34,22 @@ sealed class ControlMessage {
     data class Ping(val nonce: Long, val sentNanos: Long) : ControlMessage()
     data class Pong(val nonce: Long, val sentNanos: Long) : ControlMessage()
 
+    /**
+     * The phone that runs the hub, for the head unit's screen: its [name], and how it is on the air. [ssid] is the
+     * Wi-Fi network it is on, [hotspotSsid] and [hotspotPassword] are the settings of its own hotspot, also while that
+     * is off; blank when Android does not tell. Sent after the hello and at every change.
+     */
+    data class PhoneState(
+        val name: String,
+        val network: Network,
+        val ssid: String = "",
+        val hotspotSsid: String = "",
+        val hotspotPassword: String = "",
+    ) : ControlMessage() {
+        // For logs, so without the networks.
+        override fun toString() = "PhoneState(name=$name, network=$network)"
+    }
+
     /** A log line from the phone, for testing while adb cannot reach it. Debug builds only. */
     data class Log(val origin: String, val line: String) : ControlMessage()
 
@@ -46,6 +62,19 @@ sealed class ControlMessage {
         companion object {
             fun of(code: Int): State =
                 entries.firstOrNull { it.code == code } ?: throw RelayProtocolException("unknown source state $code")
+        }
+    }
+
+    enum class Network(val code: Int) {
+        /** Wi-Fi and the hotspot are both off. */
+        OFF(1),
+
+        /** Wi-Fi is on, without a network. */
+        DISCONNECTED(2), CONNECTING(3), WIFI(4), HOTSPOT(5);
+
+        companion object {
+            fun of(code: Int): Network =
+                entries.firstOrNull { it.code == code } ?: throw RelayProtocolException("unknown phone network $code")
         }
     }
 
@@ -80,6 +109,10 @@ sealed class ControlMessage {
                 is Log -> {
                     out.writeByte(TYPE_LOG); out.writeUTF(origin); out.writeUTF(line.take(MAX_LOG_CHARS))
                 }
+                is PhoneState -> {
+                    out.writeByte(TYPE_PHONE_STATE); out.writeUTF(name); out.writeByte(network.code); out.writeUTF(ssid)
+                    out.writeUTF(hotspotSsid); out.writeUTF(hotspotPassword)
+                }
                 is Unknown -> throw IllegalStateException("cannot encode an unknown message")
             }
         }
@@ -95,6 +128,7 @@ sealed class ControlMessage {
         private const val TYPE_PING = 6
         private const val TYPE_PONG = 7
         private const val TYPE_LOG = 8
+        private const val TYPE_PHONE_STATE = 9
 
         /** writeUTF holds at most 65535 bytes; 8000 characters stay below it in any script. */
         private const val MAX_LOG_CHARS = 8000
@@ -129,6 +163,11 @@ sealed class ControlMessage {
                         TYPE_PING -> Ping(input.readLong(), input.readLong())
                         TYPE_PONG -> Pong(input.readLong(), input.readLong())
                         TYPE_LOG -> Log(input.readUTF(), input.readUTF())
+                        TYPE_PHONE_STATE -> {
+                            // The first hubs with this message ended it after the Wi-Fi network.
+                            fun more() = if (input.available() > 0) input.readUTF() else ""
+                            PhoneState(input.readUTF(), Network.of(input.readUnsignedByte()), input.readUTF(), more(), more())
+                        }
                         else -> Unknown(type)
                     }
                 }
