@@ -85,6 +85,24 @@ class SessionSenderTest {
         sender.close()
     }
 
+    /** What a session that ends with [failure] sends over a slow link before it closes. */
+    private fun lastMessage(failure: Throwable?): SessionMessage {
+        val sent = LinkedBlockingQueue<SessionMessage>()
+        val sender = SessionSender({ Thread.sleep(100); sent.put(SessionMessage.decode(it)) })
+        sender.finish("App stopped", failure, 5_000)
+        // Nothing to wait for: it was written before finish returned.
+        return sent.single()
+    }
+
+    @Test
+    fun aSessionThatEndsSaysSoBeforeItCloses() = assertEquals(SessionMessage.End("App stopped"), lastMessage(null))
+
+    @Test
+    fun aSessionThatFailsReportsTheErrorAndNoEnd() = assertEquals(
+        SessionMessage.Status(SessionMessage.SourceStatus.ERROR, false, "App stopped: not allowed"),
+        lastMessage(IllegalStateException("not allowed")),
+    )
+
     @Test
     fun aFailedWriteIsReportedOnceAndStopsSending() {
         val errors = LinkedBlockingQueue<Throwable>()

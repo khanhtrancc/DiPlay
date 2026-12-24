@@ -151,9 +151,9 @@ Thư viện `relay` (Android library, minSdk 23, không phụ thuộc gì khác)
   1. Mở accessory, chờ `HU_HELLO`, gửi `HUB_HELLO` với danh sách nguồn.
   2. Nhận `START_SOURCE(id)` → dừng nguồn cũ (gửi `SESSION_END`, chờ nó đóng socket tối đa 3 s, rồi cắt) → mở nguồn mới (mục 3.5).
   3. Mở `LocalServerSocket` (abstract namespace). Khi app nguồn kết nối: kiểm tra danh tính (mục 3.6), gán `channel`, gửi `SOURCE_STATE connected` cho HU, rồi chuyển byte hai chiều.
-  4. Rút cáp hoặc HU im 5 s → gửi `SESSION_END` cho nguồn, đóng mọi thứ, dừng service.
+  4. Rút cáp hoặc HU im 5 s → đóng link, giữ nguồn chạy 45 s chờ nối lại, sau đó mới gửi `SESSION_END` cho nguồn. Service vẫn chạy để tự nối lại.
 - **Tìm nguồn:** app nguồn khai báo một service lọc theo action `com.shilapi.relay.SOURCE`. Hub dùng `PackageManager.queryIntentServices` — **đã có**.
-- **Giao diện:** trang trạng thái với log và nút dừng. Mở hub từ launcher khi cáp vẫn cắm thì hub nối lại.
+- **Giao diện:** trang trạng thái với log, không có nút ngắt kết nối (muốn ngắt thì rút cáp). Mở hub từ launcher khi cáp vẫn cắm thì hub nối lại.
 - Hub giữ `WakeLock` khi đang chạy.
 
 ### 3.5 Hub mở app nguồn thế nào
@@ -162,7 +162,7 @@ Thư viện `relay` (Android library, minSdk 23, không phụ thuộc gì khác)
 2. App nguồn gọi `startForeground`, rồi **tự kết nối** tới socket của hub, gửi token, rồi gửi `SESSION_HELLO` cho HU.
 3. Hub giữ binding suốt phiên. Dừng nguồn = `SESSION_END` + `unbindService`.
 4. App nguồn chạy **không cần giao diện trên phone**. Nếu bắt buộc phải mở activity: Android 8.1 cho service mở bằng `FLAG_ACTIVITY_NEW_TASK`; Android 10+ phải dùng `su -c am start …`.
-5. App nguồn chết hoặc socket đứt → hub gửi `SOURCE_STATE failed` cho HU. Hub không tự chuyển sang nguồn khác.
+5. App nguồn chết, hoặc socket đứt mà không có `SESSION_END` → hub mở lại sau 1, 3 và 8 s, rồi mới gửi `SOURCE_STATE failed` kèm lỗi cuối của nguồn cho HU. App nguồn khác phiên bản giao thức thì báo `failed` ngay. Hub không tự chuyển sang nguồn khác.
 
 ### 3.6 Danh tính giữa hub và app nguồn
 

@@ -4,7 +4,7 @@ Shared by the repos of the phone relay. Keep the copies in Phone-Relay and DiPla
 (`docs/PHONE_RELAY_STATUS.md`) the same, and update them at the end of every work session.
 The design and the measurements are in DiPlay's `docs/PHONE_RELAY.md`.
 
-Last update: 2026-12-24 (every link recovers by itself; simulated, not run on the phones).
+Last update: 2026-12-24 (review of the connection handling; simulated, not run on the phones).
 
 ## What runs today
 
@@ -88,8 +88,8 @@ the CarPlay control socket was closed by the iPhone 4-7 s into each session.
 Findings 2026-12-23 (PC as head unit, HUC-Win): after a gap of just over 5 s the hub ended its session and stopped its service. Android sent no
 new "accessory attached" intent when the PC made the link again, and bringing Relay Hub's open screen back did not start the service either, so the PC
 waited until Relay Hub was killed and opened. Relay Hub's service now stays up when a link ends and opens the next one itself (`ReconnectPolicy`:
-0.5 s, then up to 4 s between attempts; no limit while a head unit is attached, 10 minutes without one). Only "Disconnect from the car screen" stops
-it at once. A link that has not heard the head unit yet waits 15 s instead of 5, gets no log file and does not show as connected; USB is reset at
+0.5 s, then up to 4 s between attempts; no limit while a head unit is attached, 10 minutes without one). Its "Disconnect from
+the car screen" button was removed on 2026-12-24. A link that has not heard the head unit yet waits 15 s instead of 5, gets no log file and does not show as connected; USB is reset at
 most once until the head unit is heard again. Unit tests, build and lint pass; **not run on the phones yet**.
 
 Findings 2026-12-23 (phone moved from the PC to phone 2, no connection): the new reconnect opened the link again 0.5 s after the cable was pulled, while
@@ -114,10 +114,12 @@ a while, never rely on attach news alone, give each attempt more time instead of
 | A write hangs | Each side writes on its own thread (`LinkSender`), pings first; a write waits 2 s at most |
 | Nothing arrives for 5 s | Link closed and opened again, also while a write or `close` hangs in the kernel |
 | Back within 45 s | The hub keeps the source running (`SourceRunner.park`), replays its state on the new link and asks for a keyframe (`SourceRelay`). The head unit shows "Connecting to the phone again" |
-| Away for longer | The hub stops the source; the head unit shows "Connect the phone". Both go on looking: the head unit every 1.5 s, the hub ever more slowly, and when USB changes |
+| Away for longer | The hub stops the source, also one that died and was started again meanwhile; the head unit shows "Connect the phone". Both go on looking: the head unit every 1.5 s, the hub ever more slowly, and when USB changes |
 | The phone ignores the switch, or the hub never answers | `PhoneLinkPolicy`: 4 s to 30 s between switches, 0.5 s to 15 s between links, every fourth try is a USB reset (not on Windows) |
 | Another device on the bus | `PhoneFilter`: phones by vendor and interfaces (MTP, adb, tethering, MIDI while charging); sticks, cameras and hubs are never asked |
-| The source app dies | Started again after 1, 3 and 8 s, then reported as failed |
+| The source app dies, or its session fails | Started again after 1, 3 and 8 s, then reported as failed with the source's last error. Only a session that ends on purpose says End (`SessionSender.finish`). The head unit resets its players, ducking included, at every start |
+| The driver wants to disconnect | Pull the cable: there is no button, because the head unit would switch the phone back within seconds |
+| Apps with different protocol versions | Nothing starts; the head unit and the hub's log say to update. Raise `RelayProtocol.VERSION` only for a change an older peer cannot ignore |
 | The driver stopped the source | It does not come back with the link |
 | The hub binds a source again while its last session closes | The new session waits up to 5 s for its turn |
 | The iPhone goes | DiPlay starts CarPlay again after 3 s, up to 15 s apart while it keeps failing; an attempt stuck for 120 s is started again |

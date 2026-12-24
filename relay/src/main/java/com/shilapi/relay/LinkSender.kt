@@ -24,6 +24,9 @@ class LinkSender(
     private var sessionBytes = 0
     private var closed = false
 
+    /** Whether the link is gone: nothing is sent any more. */
+    val isClosed: Boolean get() = synchronized(lock) { closed }
+
     init {
         Thread(::run, "relay-link-sender").apply { isDaemon = true }.start()
     }

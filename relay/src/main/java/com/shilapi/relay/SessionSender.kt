@@ -27,6 +27,8 @@ class SessionSender(
     private var videoBytes = 0
     private var waitingForKeyframe = false
     private var closed = false
+    /** The sender thread is writing a message it took off a queue. */
+    private var writing = false
 
     @Volatile var droppedVideoFrames = 0L
         private set
@@ -97,14 +99,12 @@ class SessionSender(
         synchronized(lock) {
             while (true) {
                 if (closed) return null
-                control.pollFirst()?.let { return it }
-                audio.pollFirst()?.let {
-                    audioBytes -= it.size
-                    return it
-                }
-                video.pollFirst()?.let {
-                    videoBytes -= it.second.size
-                    return it.second
+                val bytes = control.pollFirst()
+                    ?: audio.pollFirst()?.also { audioBytes -= it.size }
+                    ?: video.pollFirst()?.second?.also { videoBytes -= it.size }
+                if (bytes != null) {
+                    writing = true
+                    return bytes
                 }
                 lock.wait()
             }
@@ -117,6 +117,10 @@ class SessionSender(
                 val bytes = next() ?: return
                 write(bytes)
                 sentBytes += bytes.size
+                synchronized(lock) {
+                    writing = false
+                    lock.notifyAll()
+                }
             }
         } catch (_: InterruptedException) {
             // Closed.
@@ -129,11 +133,28 @@ class SessionSender(
         }
     }
 
+    /**
+     * Sends the session's last message, then closes. Without a [failure] that is an End, and the hub reports the
+     * source as stopped. After a [failure] it is the error alone: the hub takes a source that leaves without an End
+     * as crashed, starts it again, and shows the error if that does not help.
+     */
+    fun finish(reason: String, failure: Throwable?, timeoutMillis: Long) {
+        send(
+            if (failure == null) SessionMessage.End(reason)
+            else SessionMessage.Status(
+                SessionMessage.SourceStatus.ERROR, false,
+                "$reason: ${failure.message ?: failure.javaClass.simpleName}".take(MAX_ERROR_CHARS),
+            ),
+        )
+        flushControl(timeoutMillis)
+        close()
+    }
+
     /** Sends what is queued for control, waiting at most [timeoutMillis]; for a last message such as End. */
     fun flushControl(timeoutMillis: Long) {
         val deadline = System.currentTimeMillis() + timeoutMillis
         synchronized(lock) {
-            while (!closed && control.isNotEmpty()) {
+            while (!closed && (control.isNotEmpty() || writing)) {
                 val left = deadline - System.currentTimeMillis()
                 if (left <= 0) return
                 lock.wait(minOf(left, 20))
@@ -152,5 +173,6 @@ class SessionSender(
     companion object {
         const val DEFAULT_MAX_VIDEO_BYTES = 2 * 1024 * 1024
         const val DEFAULT_MAX_AUDIO_BYTES = 512 * 1024
+        private const val MAX_ERROR_CHARS = 200
     }
 }

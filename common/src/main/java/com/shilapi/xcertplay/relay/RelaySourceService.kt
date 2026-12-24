@@ -116,6 +116,7 @@ class RelaySourceService : Service() {
             log("wifi: $config")
             sender.send(config)
         }
+        var failure: Exception? = null
         try {
             sender.send(SessionMessage.Hello(RelayProtocol.VERSION, "carplay", "DiPlay"))
             sendWifiConfig()
@@ -145,12 +146,12 @@ class RelaySourceService : Service() {
                 }
             }
         } catch (error: Exception) {
+            failure = error
             log("session failed: ${error.javaClass.simpleName} ${error.message}")
         } finally {
             carPlay?.close()
-            sender.send(SessionMessage.End("DiPlay stopped"))
-            sender.flushControl(END_FLUSH_MS)
-            sender.close()
+            // After a failure the hub starts this service again.
+            sender.finish("DiPlay stopped", failure, END_FLUSH_MS)
             session.close()
             if (client === session) client = null
             // A newer binding may already have its own session.

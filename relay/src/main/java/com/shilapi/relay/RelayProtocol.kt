@@ -4,6 +4,10 @@ import java.io.IOException
 
 /** Constants shared by the head unit, the Relay Hub and source apps (docs/PHONE_RELAY.md). */
 object RelayProtocol {
+    /**
+     * Sent in every hello. Peers with another version refuse each other, so raise it only for a change an older
+     * peer cannot ignore; unknown message types are ignored and need no new version.
+     */
     const val VERSION = 1
 
     /** Channel 0 carries control messages between the hub and the head unit. */
