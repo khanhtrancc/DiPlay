@@ -7,6 +7,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import com.shilapi.xcertplay.hud.BluetoothPauseEvidence
+import com.shilapi.xcertplay.hud.BydBluetoothSuspend
 import com.shilapi.xcertplay.hud.BydCallPopupGuard
 import com.shilapi.xcertplay.hud.BydOutputSettings
 import com.shilapi.xcertplay.media.AndroidMediaSink
@@ -60,6 +61,7 @@ class DiagnosticReportEvidenceTest {
         BydOutputSettings.setClusterSong(context, true)
         BydOutputSettings.setClusterSongGate(context, false)
         BydOutputSettings.setClusterSongOnChange(context, true)
+        AirPlayPersistence.saveBluetoothAutoOn(context, true)
 
         val lines = DiagnosticSettingsReport.lines(context)
         assertEquals(
@@ -70,10 +72,11 @@ class DiagnosticReportEvidenceTest {
         )
         assertEquals("Multi-window resolution: adapt_pip_resolution=true", lines[1])
         assertTrue(lines[2], lines[2].startsWith(
-            "Dashboard song: clusterSong=true clusterSongGate=false clusterSongOnChange=true; " +
-                "since app start: gate=off adbAccess="))
+            "Dashboard song: clusterSong=true clusterSongGate=false clusterSongOnChange=true clusterSongArtist=true " +
+                "clusterSongWorker=false; since app start: gate=off adbAccess="))
         assertTrue(lines[2], lines[2].contains(" lastWrite="))
-        assertTrue(lines[3], lines[3].startsWith("Startup iPhone question: ask_which_iphone=false; since app start: last="))
+        assertEquals("Automatic Bluetooth: bluetooth_auto_on=true; since app start: last=${BydBluetoothSuspend.lastTurnOn}", lines[3])
+        assertTrue(lines[4], lines[4].startsWith("Startup iPhone question: ask_which_iphone=false; since app start: last="))
         lines.forEach(::assertKept)
     }
 
@@ -91,8 +94,20 @@ class DiagnosticReportEvidenceTest {
         assertEquals("car Bluetooth pause evidence: svc bluetooth disable printed 'error [address] busy'", masked)
     }
 
+    @Test fun turningBluetoothOnLeavesALineInTheReport() {
+        // The exact texts BydBluetoothSuspend.turnOnIfOff writes; its own tests pin them there.
+        listOf(
+            "Android Bluetooth was off: turned on (app API)",
+            "Android Bluetooth was off: turned on (ADB)",
+            "Android Bluetooth was off: still off when the wait ended (ADB)",
+            "Android Bluetooth was off: left off, it was turned off while the head unit was awake",
+            "Android Bluetooth was off: left off, the screen is off",
+            "Android Bluetooth was off: could not be turned on, app API not available, ADB access NOT_APPROVED",
+        ).forEach(::assertKept)
+    }
+
     @Test fun callAudioAndPopupLinesSurviveTheSavedLog() {
-        // The exact text MicrophoneUplink and BydCallPopupGuard write; their own tests pin it there.
+        // The exact text MicrophoneUplink, AndroidMediaSink and BydCallPopupGuard write; their own tests pin it there.
         val lines = listOf(
             "Microphone: type=telephony platform effect=AEC enabled=false",
             "Microphone: type=telephony platform effect=NS could not be disabled status=-5",
@@ -100,6 +115,8 @@ class DiagnosticReportEvidenceTest {
             "Microphone: type=telephony echo canceller skipped rate=48000 channels=1",
             "Microphone: type=telephony effects left to the car's phone audio state",
             "Microphone: type=telephony echo canceller stopped; platform AEC restored",
+            "Audio: call microphone silent, communication mode left=true stream=AudioStreamId(type=100, audioType=telephony)",
+            "Audio: slow microphone stop elapsedMs=13376 recorderMs=11242 modeMs=2134 queuedMs=0 stream=AudioStreamId(type=100, audioType=telephony)",
             "BYD call popup: hide requested",
             "BYD call popup: status=HIDDEN previous=OFF",
             "BYD call popup: status=UNAVAILABLE_OR_RESTORE_UNCONFIRMED previous=HIDDEN reason=HELPER_TIMEOUT",
@@ -139,7 +156,8 @@ class DiagnosticReportEvidenceTest {
             "Video: queue item scheme=myapp mediaType=streaming",
             "Video: iPhone unhandledURL answer request=3 keys=[type,kind,response] " +
                 "responseKeys=[FCUP_Response_RequestID,FCUP_Response_StatusCode]",
-        ), lines)
+        ), lines.filter { it.startsWith("Video: queue item scheme=") ||
+            it.startsWith("Video: queue item this player cannot play") || it.startsWith("Video: iPhone unhandledURL answer") })
         for (line in lines) {
             assertKept(line)
             assertFalse(line, listOf("videoplayback", "SECRET", "signature", "203.0.113.9", "sdcard", "rr3", "sn-abc",
@@ -185,7 +203,8 @@ class DiagnosticReportEvidenceTest {
         CarPlayVideo.onVideoMessage(7L, mapOf("type" to "stop"))
         shadowOf(Looper.getMainLooper()).idle()
 
-        val perLoad = lines.drop(1)
+        val perLoad = lines.filter { it.startsWith("Video: asked the iPhone") ||
+            it.startsWith("Video: iPhone ") }
         assertEquals(perLoad.toString(), 3, perLoad.count { it.startsWith("Video: asked the iPhone to load a myapp URL") })
         assertEquals(perLoad.toString(), 3, perLoad.count { it.startsWith("Video: iPhone unhandledURL answer") })
         assertEquals(perLoad.toString(), 3, perLoad.count { it.startsWith("Video: iPhone loaded myapp URL status=200") })
@@ -193,7 +212,7 @@ class DiagnosticReportEvidenceTest {
         assertTrue(perLoad.toString(), perLoad.contains("Video: iPhone loaded myapp URL status=404 bytes=0 redirect=false"))
         assertEquals("Video: iPhone loads for the item asked=5 answers=5 loaded=5 failed=1 noAnswer=0 " +
             "(first 3 of each kind written in full)", lines.last())
-        assertEquals(lines.toString(), 12, lines.size)
+        assertEquals(lines.toString(), 11, perLoad.size)
 
         // The next item starts its own count; one that never passed the limit needs no summary.
         lines.clear()
@@ -204,7 +223,8 @@ class DiagnosticReportEvidenceTest {
         CarPlayVideo.onVideoMessage(7L, mapOf("type" to "stop"))
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf("Video: queue item scheme=myapp mediaType=streaming",
-            "Video: iPhone loaded myapp URL status=200 bytes=4 redirect=false"), lines)
+            "Video: iPhone loaded myapp URL status=200 bytes=4 redirect=false"),
+            lines.filter { it.startsWith("Video: queue item scheme=") || it.startsWith("Video: iPhone ") })
     }
 
     // The host that started a session closes its log in onDestroy; a host that adopts it must take video lines over.

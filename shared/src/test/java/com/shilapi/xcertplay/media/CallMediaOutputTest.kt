@@ -70,8 +70,12 @@ class CallMediaOutputTest {
         val withOption = playCall(mediaOutput = true)
         val withoutOption = playCall(mediaOutput = false)
 
-        val focus = "Audio: focus requested channel=PHONE gain=${AudioManager.AUDIOFOCUS_GAIN_TRANSIENT} "
-        assertTrue(withOption.joinToString("\n"), withOption.any { it.startsWith(focus) })
+        // "CALL", because a saved report drops every line with "PHONE " in it (#1451).
+        val focus = "Audio: focus requested channel=CALL gain=${AudioManager.AUDIOFOCUS_GAIN_TRANSIENT} "
+        for (lines in listOf(withOption, withoutOption)) {
+            assertTrue(lines.joinToString("\n"), lines.any { it.startsWith(focus) })
+            assertTrue(lines.joinToString("\n"), lines.none { it.contains("PHONE ") })
+        }
         assertEquals(startMs(withoutOption), startMs(withOption))
     }
 
@@ -97,7 +101,7 @@ class CallMediaOutputTest {
 
     private fun start(mediaOutput: Boolean) {
         sink = AndroidMediaSink(context = context, onAudioDiagnostic = diagnostics::add, callMediaOutput = { mediaOutput })
-        sink!!.onMicrophoneStarted(telephony, MicrophoneConfig(
+        sink!!.startMicrophoneAndWait(telephony, MicrophoneConfig(
             audioType = "telephony",
             sampleRate = 16_000,
             channels = 1,
