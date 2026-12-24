@@ -15,11 +15,16 @@ class SessionSenderTest {
     /** A link that holds every write until [open] counts down, then records what was sent. */
     private class GatedLink {
         val open = CountDownLatch(1)
+        private val writing = CountDownLatch(1)
         val sent = LinkedBlockingQueue<SessionMessage>()
         fun write(bytes: ByteArray) {
+            writing.countDown()
             open.await()
             sent.put(SessionMessage.decode(bytes))
         }
+
+        /** Waits until the first message has left the queue, however busy the machine is. */
+        fun awaitFirstWrite() = assertTrue("nothing was written", writing.await(5, TimeUnit.SECONDS))
 
         fun take(count: Int): List<SessionMessage> = List(count) { sent.poll(5, TimeUnit.SECONDS)!! }
     }
@@ -30,7 +35,7 @@ class SessionSenderTest {
         val sender = SessionSender(link::write)
         // The first write takes the thread; the rest queue behind it.
         sender.sendVideo(frame(0, true))
-        Thread.sleep(50)
+        link.awaitFirstWrite()
         sender.sendVideo(frame(1, false))
         sender.sendAudio(SessionMessage.AudioPcm(1, byteArrayOf(1)))
         sender.send(SessionMessage.Status(SessionMessage.SourceStatus.RUNNING, false, "x"))
@@ -46,7 +51,7 @@ class SessionSenderTest {
         val keyframeRequests = AtomicInteger()
         val sender = SessionSender(link::write, maxVideoBytes = 1000, onVideoDropped = { keyframeRequests.incrementAndGet() })
         sender.sendVideo(frame(0, true))
-        Thread.sleep(50)
+        link.awaitFirstWrite()
         val config = SessionMessage.VideoConfig("video/avc", 1280, 720, listOf(byteArrayOf(0, 0, 0, 1, 0x67)))
         sender.sendVideo(config)
         for (pts in 1L..20L) sender.sendVideo(frame(pts, false))
@@ -70,7 +75,7 @@ class SessionSenderTest {
         val link = GatedLink()
         val sender = SessionSender(link::write, maxAudioBytes = 300)
         sender.send(SessionMessage.AudioDuck(false))
-        Thread.sleep(50)
+        link.awaitFirstWrite()
         for (i in 0 until 10) sender.sendAudio(SessionMessage.AudioPcm(1, ByteArray(100) { i.toByte() }))
         link.open.countDown()
         val sent = link.take(3)
