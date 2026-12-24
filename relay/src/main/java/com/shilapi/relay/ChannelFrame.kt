@@ -29,30 +29,53 @@ class ChannelFrame(val channel: Int, val payload: ByteArray) {
     }
 }
 
-/** Reads [ChannelFrame]s; skips padding frames. Not thread-safe: one reader thread. */
-class ChannelFrameReader(input: InputStream) {
+/**
+ * Reads [ChannelFrame]s; skips padding frames. Not thread-safe: one reader thread.
+ *
+ * A disturbed cable can lose a chunk of the stream. The reader then skips to the next frame header instead of
+ * ending the link, which costs seconds; [onSkipped] tells how many bytes were skipped.
+ */
+class ChannelFrameReader(input: InputStream, private val onSkipped: (Int) -> Unit = {}) {
     private val data = DataInputStream(input)
+    private val header = ByteArray(ChannelFrame.HEADER_SIZE)
 
     /** The next frame, or null at a clean end of stream (between frames). */
     fun read(): ChannelFrame? {
         while (true) {
             val first = data.read()
             if (first < 0) return null
-            val second = data.read()
-            if (second < 0) throw EOFException("stream ended inside a frame header")
-            if (first != ChannelFrame.MAGIC_0 || second != ChannelFrame.MAGIC_1) {
-                throw RelayProtocolException("bad frame magic %02x %02x".format(first, second))
-            }
-            val channel = data.readUnsignedByte()
-            val length = data.readInt()
-            if (length < 0 || length > RelayProtocol.MAX_PAYLOAD) {
-                throw RelayProtocolException("frame length $length out of range")
-            }
-            val payload = ByteArray(length)
+            header[0] = first.toByte()
+            data.readFully(header, 1, header.size - 1)
+            if (!headerIsValid()) findHeader()
+            val channel = header[2].toInt() and 0xFF
+            val payload = ByteArray(length())
             data.readFully(payload)
             if (channel == RelayProtocol.PAD_CHANNEL) continue
             return ChannelFrame(channel, payload)
         }
+    }
+
+    private fun length(): Int =
+        ((header[3].toInt() and 0xFF) shl 24) or ((header[4].toInt() and 0xFF) shl 16) or
+            ((header[5].toInt() and 0xFF) shl 8) or (header[6].toInt() and 0xFF)
+
+    private fun headerIsValid(): Boolean =
+        header[0] == ChannelFrame.MAGIC_0.toByte() && header[1] == ChannelFrame.MAGIC_1.toByte() &&
+            length() in 0..RelayProtocol.MAX_PAYLOAD
+
+    /** Moves [header] along the stream until it holds a frame header. */
+    private fun findHeader() {
+        var skipped = 0
+        while (!headerIsValid()) {
+            if (++skipped > MAX_SKIPPED) throw RelayProtocolException("no frame header in $MAX_SKIPPED bytes")
+            header.copyInto(header, 0, 1)
+            header[header.size - 1] = data.readByte()
+        }
+        onSkipped(skipped)
+    }
+
+    private companion object {
+        const val MAX_SKIPPED = 2 * RelayProtocol.MAX_PAYLOAD
     }
 }
 

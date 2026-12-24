@@ -15,7 +15,8 @@ import com.shilapi.relay.SessionMessage
 import com.shilapi.relay.SessionMessage.SourceStatus
 import com.shilapi.relay.SessionSender
 import com.shilapi.relay.SourceClient
-import java.io.IOException
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 
 /**
  * DiPlay as a source of the phone relay (docs/PHONE_RELAY.md, 3.5–3.7). The Relay Hub binds this
@@ -28,23 +29,46 @@ class RelaySourceService : Service() {
     @Volatile private var worker: Thread? = null
 
     override fun onBind(intent: Intent): IBinder {
-        goForeground()
-        worker?.interrupt()
-        client?.close()
-        worker = Thread({ run(intent) }, "relay-source").apply { start() }
+        try {
+            goForeground()
+        } catch (error: RuntimeException) {
+            // Android may refuse it from the background; the hub's binding keeps this service alive meanwhile.
+            log("cannot run in the foreground now: ${error.javaClass.simpleName} ${error.message}")
+        }
+        endSession()
+        worker = Thread({ takeTurn(intent) }, "relay-source").apply { start() }
         return Binder()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
         log("hub unbound")
-        client?.close()
+        endSession()
         stopSelf()
         return false
     }
 
     override fun onDestroy() {
-        client?.close()
+        endSession()
         super.onDestroy()
+    }
+
+    private fun endSession() {
+        worker = null
+        client?.close()
+    }
+
+    /**
+     * The hub binds again within a moment when its link breaks. The last session, also one of an earlier
+     * instance of this service, first gives back the phone link, or its cleanup would end the new session's.
+     */
+    private fun takeTurn(intent: Intent) {
+        val myTurn = turn.tryAcquire(TURN_WAIT_MS, TimeUnit.MILLISECONDS)
+        if (!myTurn) log("the last session is still closing; going on")
+        try {
+            if (worker === Thread.currentThread()) run(intent)
+        } finally {
+            if (myTurn) turn.release()
+        }
     }
 
     private fun run(intent: Intent) {
@@ -56,6 +80,12 @@ class RelaySourceService : Service() {
             return
         }
         client = session
+        // Unbound while joining.
+        if (worker !== Thread.currentThread()) {
+            session.close()
+            return
+        }
+        activeSession = session
         log("joined the hub")
         var carPlay: RelayCarPlay? = null
         var router: RelayInputRouter? = null
@@ -67,6 +97,7 @@ class RelaySourceService : Service() {
                 session.close()
             },
         )
+        val radio = RelayRadioLock(this)
         val status: (SourceStatus, String) -> Unit = { state, text -> sender.send(SessionMessage.Status(state, false, text)) }
         var screen: SessionMessage.DisplayCaps? = null
         val startCarPlay = {
@@ -113,7 +144,7 @@ class RelaySourceService : Service() {
                     else -> log("ignored from the head unit: $message")
                 }
             }
-        } catch (error: IOException) {
+        } catch (error: Exception) {
             log("session failed: ${error.javaClass.simpleName} ${error.message}")
         } finally {
             carPlay?.close()
@@ -121,9 +152,12 @@ class RelaySourceService : Service() {
             sender.flushControl(END_FLUSH_MS)
             sender.close()
             session.close()
-            client = null
+            if (client === session) client = null
+            // A newer binding may already have its own session.
+            if (activeSession === session) activeSession = null
+            radio.close()
             log("session closed; ${sender.droppedVideoFrames} video frames dropped on the link")
-            stopSelf()
+            if (worker === Thread.currentThread()) stopSelf()
         }
     }
 
@@ -145,13 +179,18 @@ class RelaySourceService : Service() {
             .build()
         val microphone = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (Build.VERSION.SDK_INT >= 30 && microphone) {
+        if (Build.VERSION.SDK_INT >= 30 && microphone) try {
             // Siri and calls record on the phone while this service runs in the background.
             startForeground(
                 NOTIFICATION_ID, notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
             )
-        } else if (Build.VERSION.SDK_INT >= 29) {
+            return
+        } catch (error: RuntimeException) {
+            // Android 14 refuses the microphone from the background; CarPlay runs without it.
+            log("no microphone in the background: ${error.message}")
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         } else {
             startForeground(NOTIFICATION_ID, notification)
@@ -161,10 +200,19 @@ class RelaySourceService : Service() {
     private fun log(line: String) = Log.i(TAG, line)
 
     companion object {
+        /** The joined hub session; process-local, like the service itself. */
+        @Volatile internal var activeSession: Any? = null
+
+        /** True while the relay serves a head unit: DiPlay must not start its own CarPlay beside it. */
+        internal val isRunning: Boolean get() = activeSession != null
+
         private const val TAG = "DiPlayRelay"
         private const val CHANNEL_ID = "diplay-relay"
         private const val NOTIFICATION_ID = 0x5245
         private const val END_FLUSH_MS = 500L
+        private const val TURN_WAIT_MS = 5_000L
+        /** Held by the one running session of this process. */
+        private val turn = Semaphore(1)
 
         /**
          * SHA-256 of the Relay Hub's signing certificate. Empty accepts any app installed as the hub's

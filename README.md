@@ -62,6 +62,16 @@ Based on [xcertplay](https://github.com/shilapi/xcertplay), GPL-3.0. The home/se
 
 This repository starts with a clean public source snapshot. Local research, tester reports and release-signing secrets are excluded. The complete source corresponding to the APK is provided with every release; experimental runtime identity assets are described separately in the build instructions and notices.
 
+## Tests
+
+By default, run only the tests related to what you changed, for example:
+
+```sh
+./gradlew :common:testDebugUnitTest --tests '*PhoneBluetoothReceiverTest'
+```
+
+Run the full test suite (the CI command in `.github/workflows/android.yml`) only when the user asks for it.
+
 ## Local release packaging
 
 The release APK intentionally contains the experimental accessory identity. The Git repository and source archive exclude all accessory and Android signing keys; tests generate synthetic identities at runtime. Source/CI builds omit runtime identity assets by default. Local release builds explicitly select an external asset directory. Publishing the APK makes its bundled identity extractable; building locally does not preserve that identity's confidentiality.

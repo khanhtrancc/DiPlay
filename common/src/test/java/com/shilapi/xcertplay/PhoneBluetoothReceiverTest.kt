@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.os.SystemClock
+import com.shilapi.xcertplay.relay.RelaySourceService
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -53,6 +54,23 @@ class PhoneBluetoothReceiverTest {
         assertEquals(DiPlayActivity::class.java.name, launches.single().component?.className)
         assertEquals(PhoneBluetoothReceiver.launchToken, launches.single().getStringExtra(PhoneBluetoothReceiver.EXTRA_AUTO_CONNECT))
         assertTrue(PhoneWakeDiagnostics.report(app).contains("result=startActivity-returned"))
+    }
+
+    @Test fun relaySessionKeepsDiPlaysOwnScreenClosed() {
+        DiPlayPreferences.saveConnectOnPhoneBluetooth(app, true)
+        val launches = mutableListOf<Intent>()
+        val context = object : ContextWrapper(app) {
+            override fun startActivity(intent: Intent) { launches += intent }
+        }
+        RelaySourceService.activeSession = Any()
+        try {
+            PhoneBluetoothReceiver().onReceive(context, event(selected))
+            assertTrue(launches.isEmpty())
+        } finally {
+            RelaySourceService.activeSession = null
+        }
+        PhoneBluetoothReceiver().onReceive(context, event(selected))
+        assertEquals(1, launches.size)
     }
 
     @Test fun savedElapsedTimeFromAnotherBootDoesNotSuppressTheFirstConnection() {

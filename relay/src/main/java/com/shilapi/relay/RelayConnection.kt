@@ -9,7 +9,8 @@ import java.util.concurrent.atomic.AtomicLong
  * called from any thread.
  */
 class RelayConnection(private val link: RelayUsbLink) : Closeable {
-    private val reader = ChannelFrameReader(link.input)
+    private val skippedBytes = AtomicLong()
+    private val reader = ChannelFrameReader(link.input) { skippedBytes.addAndGet(it.toLong()) }
     private val writer = ChannelFrameWriter(link.output)
     @Volatile var closed = false
         private set

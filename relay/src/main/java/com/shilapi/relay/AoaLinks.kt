@@ -76,6 +76,13 @@ object AoaHost {
         return protocol
     }
 
+    /**
+     * Resets [connection]'s device on the bus, for a phone that no longer answers a switch. The method is hidden
+     * from apps; false when this Android version does not allow it.
+     */
+    fun reset(connection: UsbDeviceConnection): Boolean =
+        runCatching { UsbDeviceConnection::class.java.getMethod("resetDevice").invoke(connection) == true }.getOrDefault(false)
+
     /** Opens the bulk link of a device already in accessory mode. Needs USB permission for [device]. */
     fun open(manager: UsbManager, device: UsbDevice): RelayUsbLink {
         if (!isAccessory(device)) throw IOException("device is not in accessory mode")
@@ -105,15 +112,10 @@ object AoaHost {
     ) : RelayUsbLink {
         @Volatile private var closed = false
 
-        override val input: InputStream = UsbChunkInputStream { buffer ->
-            // Timeout 0 waits for data; closing the connection ends the wait with -1.
-            val read = connection.bulkTransfer(inEndpoint, buffer, buffer.size, 0)
-            when {
-                read >= 0 -> read
-                closed -> -1
-                else -> throw IOException("USB bulk read failed")
-            }
-        }
+        // Timeout 0 waits for data; closing the connection ends the wait with -1.
+        override val input: InputStream = UsbChunkInputStream(
+            readChunk = RetryingRead({ closed }) { buffer -> connection.bulkTransfer(inEndpoint, buffer, buffer.size, 0) },
+        )
 
         override val output: OutputStream = object : OutputStream() {
             override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
@@ -134,12 +136,13 @@ object AoaHost {
         override fun close() {
             if (closed) return
             closed = true
-            connection.releaseInterface(usbInterface)
-            connection.close()
+            // Ends a read that waits in the kernel; the device may already be gone.
+            runCatching { connection.releaseInterface(usbInterface) }
+            runCatching { connection.close() }
         }
 
         companion object {
-            const val WRITE_TIMEOUT_MS = 5000
+            const val WRITE_TIMEOUT_MS = 2000
         }
     }
 }
@@ -166,7 +169,7 @@ object AoaAccessory {
         override fun close() {
             runCatching { fileInput.close() }
             runCatching { fileOutput.close() }
-            descriptor.close()
+            runCatching { descriptor.close() }
         }
     }
 }

@@ -58,6 +58,16 @@ internal class RelayCarPlay(
     private var closed = false
     /** The iPhone's session is up: connection progress no longer reaches the head unit. */
     private var sessionActive = false
+    /** Attempts in a row that ended before the iPhone's session was up. */
+    private var failures = 0
+    private val stuck = Runnable {
+        if (closed || sessionActive || controller == null) return@Runnable
+        log("no CarPlay session ${STUCK_AFTER_MS / 1000} s after the iPhone answered; starting again")
+        failures++
+        status(SourceStatus.CONNECTING, "Connecting to the iPhone again")
+        stopController()
+        restartLater(generation)
+    }
 
     val inputTarget = object : RelayInputRouter.Target {
         override fun sendTouch(contacts: List<AirPlayContact>) = controller?.sendTouch(contacts) ?: false
@@ -169,6 +179,7 @@ internal class RelayCarPlay(
         } catch (error: RuntimeException) {
             log("CarPlay could not start: ${error.javaClass.simpleName} ${error.message}")
             status(SourceStatus.ERROR, "CarPlay could not start: ${error.message ?: error.javaClass.simpleName}")
+            failures++
             stopController()
             restartLater(myGeneration)
         }
@@ -219,6 +230,8 @@ internal class RelayCarPlay(
                 if (myGeneration != generation || closed) return@post
                 log("CarPlay session active")
                 sessionActive = true
+                failures = 0
+                main.removeCallbacks(stuck)
                 status(SourceStatus.RUNNING, "CarPlay")
                 io.execute { runCatching { session.setNightMode(caps.night) } }
             }
@@ -245,9 +258,17 @@ internal class RelayCarPlay(
         if (myGeneration != generation || closed) return
         log("status: $carPlayStatus")
         if (sessionActive && carPlayStatus !is CarPlayStatus.Failed) return
+        // Waiting for the iPhone, or for the driver to pair it, may take as long as it takes.
+        main.removeCallbacks(stuck)
+        when (carPlayStatus) {
+            CarPlayStatus.WirelessActive, CarPlayStatus.WirelessActiveFallback, CarPlayStatus.ConnectingControl,
+            CarPlayStatus.AttachingNetwork -> main.postDelayed(stuck, STUCK_AFTER_MS)
+            else -> Unit
+        }
         when (carPlayStatus) {
             is CarPlayStatus.Failed -> {
                 sessionActive = false
+                failures++
                 status(SourceStatus.ERROR, carPlayStatus.message)
                 stopController()
                 restartLater(myGeneration)
@@ -264,10 +285,11 @@ internal class RelayCarPlay(
     private fun restartLater(myGeneration: Int) {
         main.postDelayed({
             if (!closed && myGeneration == generation && controller == null) startController()
-        }, RESTART_DELAY_MS)
+        }, restartDelayMs(failures))
     }
 
     private fun stopController() {
+        main.removeCallbacks(stuck)
         val old = controller ?: return
         controller = null
         runCatching { old.close() }
@@ -279,5 +301,12 @@ internal class RelayCarPlay(
 
     companion object {
         private const val RESTART_DELAY_MS = 3000L
+        private const val MAX_RESTART_DELAY_MS = 15_000L
+        /** Longer than the controller's own timeouts, which normally end a stuck attempt. */
+        private const val STUCK_AFTER_MS = 120_000L
+
+        /** Soon after a lost link; slower while attempts keep failing, as each one restarts Wi-Fi and Bluetooth. */
+        fun restartDelayMs(failures: Int): Long =
+            (RESTART_DELAY_MS * failures.coerceIn(1, 10)).coerceAtMost(MAX_RESTART_DELAY_MS)
     }
 }

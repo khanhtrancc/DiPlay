@@ -15,7 +15,12 @@ class SourceClient private constructor(private val connection: RelayConnection) 
     fun read(): SessionMessage? {
         while (true) {
             val frame = connection.read() ?: return null
-            if (frame.channel == SourceAttach.SESSION_CHANNEL) return SessionMessage.decode(frame.payload)
+            if (frame.channel != SourceAttach.SESSION_CHANNEL) continue
+            try {
+                return SessionMessage.decode(frame.payload)
+            } catch (_: RelayProtocolException) {
+                // Damaged on the way; not worth ending CarPlay or Android Auto for.
+            }
         }
     }
 

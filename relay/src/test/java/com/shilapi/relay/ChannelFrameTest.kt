@@ -91,18 +91,33 @@ class ChannelFrameTest {
     }
 
     @Test
-    fun badMagicThrows() {
-        val bytes = written(ChannelFrame(1, ByteArray(3)))
-        bytes[0] = 0
-        assertThrows(RelayProtocolException::class.java) { readAll(bytes) }
+    fun damagedBytesAreSkippedUpToTheNextFrame() {
+        val good = listOf(ChannelFrame(1, ByteArray(300) { 9 }), ChannelFrame(0, byteArrayOf(4, 5)))
+        val garbage = ByteArray(1000) { (it * 31).toByte() }
+        // Half a magic just before a real header, and a header with an impossible length.
+        val traps = byteArrayOf(0xD5.toByte(), 0x52, 1, 0x7F, 0, 0, 0, 0xD5.toByte())
+        var skipped = 0
+        val reader = ChannelFrameReader(ByteArrayInputStream(garbage + traps + written(*good.toTypedArray()))) { skipped += it }
+        assertEquals(good, generateSequence { reader.read() }.toList())
+        assertEquals(garbage.size + traps.size, skipped)
     }
 
     @Test
-    fun oversizedLengthThrows() {
-        val bytes = byteArrayOf(0xD5.toByte(), 0x52, 1, 0x7F, 0, 0, 0)
-        assertThrows(RelayProtocolException::class.java) { readAll(bytes) }
-        val negative = byteArrayOf(0xD5.toByte(), 0x52, 1, 0x80.toByte(), 0, 0, 0)
-        assertThrows(RelayProtocolException::class.java) { readAll(negative) }
+    fun aLostChunkCostsFramesButNotTheLink() {
+        val frames = List(50) { ChannelFrame(1, ByteArray(1000) { index -> (it + index).toByte() }) }
+        val bytes = written(*frames.toTypedArray())
+        val damaged = bytes.copyOfRange(0, 10_300) + bytes.copyOfRange(20_000, bytes.size)
+        val read = readAll(damaged)
+        assertEquals(frames.takeLast(25), read.takeLast(25))
+        assertEquals(frames.take(10), read.take(10))
+    }
+
+    @Test
+    fun endlessGarbageEndsTheLink() {
+        val garbage = object : InputStream() {
+            override fun read(): Int = 1
+        }
+        assertThrows(RelayProtocolException::class.java) { ChannelFrameReader(garbage).read() }
     }
 
     @Test

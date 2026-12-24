@@ -4,7 +4,7 @@ Shared by the repos of the phone relay. Keep the copies in Phone-Relay and DiPla
 (`docs/PHONE_RELAY_STATUS.md`) the same, and update them at the end of every work session.
 The design and the measurements are in DiPlay's `docs/PHONE_RELAY.md`.
 
-Last update: 2026-12-23 (Relay Hub no longer blocks accessory mode after the cable is pulled).
+Last update: 2026-12-24 (every link recovers by itself; simulated, not run on the phones).
 
 ## What runs today
 
@@ -32,7 +32,7 @@ Findings 2026-12-20 (A37f Android 5.1, Samsung A10 Android 11 as head unit; CPH1
 - Reinstalling Relay Hub (debug -> release signed with the WifiShare key) drops the phone's "use by default"
   choice, so the USB dialog for Relay Hub shows again. Relay Display used to give up after 5 s while it was open.
 - OPPO/ColorOS phones come up in a "midi" charging config (USB audio class 1, subclass 3). `usb_device_filter.xml`
-  matches only class 6 and 255, so Relay Display is not started on plug-in; open it first. Not changed yet.
+  matched only class 6 and 255, so Relay Display was not started on plug-in. MIDI was added on 2026-12-24.
 - A37f at 8-15 % battery gives weak OTG power: the phone read 4.47 V, was seen as a charger, and
   enumeration failed with -71.
 
@@ -93,6 +93,43 @@ another mode or no cable (`UsbMode`; seen after `setprop sys.usb.config`), and a
 stuck after 3 s with no head unit attached. Relay Display asks a phone that did not switch again, every 5 s, up to 6 times.
 Unit tests, build and lint pass. CarPlay came back on phone 2 with the first version of this fix; **pulling the cable has not been tried yet
 with the final one** (the one with `UsbMode`).
+
+## Lost connections (2026-12-24)
+
+Relay Display and Relay Hub are started once and must never need a restart. Lessons from open-headunit: read errors are noise for
+a while, never rely on attach news alone, give each attempt more time instead of giving up, and keep the session for a grace time.
+
+| What happens | What each side does |
+|---|---|
+| Noise: a USB read fails | Read again every 20 ms for 1 s (`RetryingRead`) |
+| Noise: bytes lost or damaged | Skip to the next frame header (`ChannelFrameReader`); a message nobody can read is dropped, the link stays |
+| A write hangs | Each side writes on its own thread (`LinkSender`), pings first; a write waits 2 s at most |
+| Nothing arrives for 5 s | Link closed and opened again, also while a write or `close` hangs in the kernel |
+| Back within 45 s | The hub keeps the source running (`SourceRunner.park`), replays its state on the new link and asks for a keyframe (`SourceRelay`). The head unit shows "Connecting to the phone again" |
+| Away for longer | The hub stops the source; the head unit shows "Connect the phone". Both go on looking: the head unit every 1.5 s, the hub ever more slowly, and when USB changes |
+| The phone ignores the switch, or the hub never answers | `PhoneLinkPolicy`: 4 s to 30 s between switches, 0.5 s to 15 s between links, every fourth try is a USB reset (not on Windows) |
+| Another device on the bus | `PhoneFilter`: phones by vendor and interfaces (MTP, adb, tethering, MIDI while charging); sticks, cameras and hubs are never asked |
+| The source app dies | Started again after 1, 3 and 8 s, then reported as failed |
+| The driver stopped the source | It does not come back with the link |
+| The hub binds a source again while its last session closes | The new session waits up to 5 s for its turn |
+| The iPhone goes | DiPlay starts CarPlay again after 3 s, up to 15 s apart while it keeps failing; an attempt stuck for 120 s is started again |
+| The Android Auto phone goes | open-headunit looks for it by itself; a relayed session looks again after 45 s, then up to every 3 minutes (Auto and Helper mode) |
+| A thread crashes | Logged; the app goes on (`CrashGuard`, `guarded` in HUC-Win). A crash of Android's main thread still ends the app |
+| Decoder shows nothing for 3 s, audio output lost | Opened again |
+
+Simulated with links in memory: `LinkDropoutTest` (hub), `DisplaySessionTest`, `PhoneLinkPolicyTest`, `PhoneFilterTest` (head unit),
+`tests/relay.rs` and `src/policy.rs` (HUC-Win). **Not run on the phones yet**: USB reset, real cable pulls, decoder and audio recovery,
+and the timing of the Wi-Fi side can only be tried there.
+
+DiPlay needs one more permission for this, `WAKE_LOCK` (no prompt), to keep the phone's Wi-Fi awake with its screen off.
+
+## USB device list (2026-12-24)
+
+The USB button on Relay Display's home screen lists every device on the bus, with a button to enable or disable it (`UsbListView`, after
+open-headunit's USB list). Phones are enabled and other devices disabled until the driver chooses (`UsbChoices`, stored by manufacturer and
+product name, by ids without one). A disabled device is never asked for permission or switched, and disabling the linked phone ends its link.
+A refused permission is asked for again only after the phone is plugged in again, or disabled and enabled.
+Unit tests, build and lint pass; **not run on the phones yet**.
 
 ## In progress
 
