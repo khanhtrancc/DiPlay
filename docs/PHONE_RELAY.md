@@ -2,7 +2,7 @@
 
 Trạng thái: **đang làm**. CarPlay từ DiPlay đã chạy trên phone 2 (giả HU) qua hub: hình, tiếng, touch (bước 1–6). Còn phím vô lăng đầy đủ và chạy trên TS8; xem mục 4.
 
-Trạng thái chi tiết, việc tiếp theo và nguyên tắc cho các phiên sau: `docs/PHONE_RELAY_STATUS.md` (giống `docs/STATUS.md` trong Phone-Hub và HU-Controller).
+Trạng thái chi tiết, việc tiếp theo và nguyên tắc cho các phiên sau: `docs/PHONE_RELAY_STATUS.md` (giống `docs/STATUS.md` trong Phone-Relay).
 
 ## 1. Mục tiêu
 
@@ -10,7 +10,7 @@ Trạng thái chi tiết, việc tiếp theo và nguyên tắc cho các phiên s
                         Phone (root)                                              HU (Android 6, không root)
 iPhone ─BT+Wi-Fi─► DiPlay (nguồn) ──┐
                                     ├─ socket nội bộ ─► Relay Hub ══USB AOA══► Relay Display
-(sau này) open-headunit (nguồn) ────┘                  (Phone-Hub)            (HU-Controller)
+(sau này) open-headunit (nguồn) ────┘                  (relay-hub)            (relay-display)
                                                                               hình, tiếng, touch, phím vô lăng
 ```
 
@@ -18,11 +18,11 @@ Ba phần, ba nơi:
 
 | Phần | Chạy trên | Repo | Package |
 |---|---|---|---|
-| Relay Hub | phone | `D:\Projects\me\CarApps\Phone-Hub` (module `app`) | `com.shilapi.relayhub` |
-| Relay Display | HU | `D:\Projects\me\CarApps\HU-Controller` (module `display`) | `com.shilapi.relaydisplay` |
+| Relay Hub | phone | `D:\Projects\me\CarApps\Phone-Relay` (module `relay-hub`) | `com.shilapi.relayhub` |
+| Relay Display | HU | `D:\Projects\me\CarApps\Phone-Relay` (module `relay-display`) | `com.shilapi.relaydisplay` |
 | Nguồn CarPlay | phone | DiPlay (repo này), chỉ thêm phần nguồn | `com.shihab.diplay` |
 
-Thư viện giao thức `relay` (minSdk 23) có trong cả Phone-Hub và HU-Controller; DiPlay chép bản của nó khi làm phần nguồn. Ba bản phải giống nhau.
+Thư viện giao thức `relay` (minSdk 19) nằm trong Phone-Relay; DiPlay và open-headunit chép bản của nó cho phần nguồn. Ba bản phải giống nhau.
 
 - **Relay Hub** chỉ lo nói chuyện với HU: giữ cáp USB, báo HU có những app nguồn nào, và khi HU chọn thì mở app nguồn đó.
 - **App nguồn** (bản này: DiPlay) được hub mở lên, rồi **tự kết nối đến HU** qua hub. Hub chỉ chuyển byte, không hiểu nội dung phiên.
@@ -50,9 +50,9 @@ Thư viện giao thức `relay` (minSdk 23) có trong cả Phone-Hub và HU-Cont
 
 | APK | Cài lên |
 |---|---|
-| Relay Hub (`Phone-Hub/app`) | phone 1 |
+| Relay Hub (`Phone-Relay/relay-hub`) | phone 1 |
 | DiPlay (`:mobile`, có phần nguồn) | phone 1 |
-| Relay Display (`HU-Controller/display`) | phone 2, sau cùng là TS8 |
+| Relay Display (`Phone-Relay/relay-display`) | phone 2, sau cùng là TS8 |
 
 ### 2.1 Test khi chưa có HU: phone 2 đóng vai HU
 
@@ -145,7 +145,7 @@ Thư viện `relay` (Android library, minSdk 23, không phụ thuộc gì khác)
 - Hub ghi ra USB theo hàng đợi ưu tiên: kênh điều khiển > điều khiển phiên/input > audio > video. App nguồn tự bỏ khung video tới keyframe kế tiếp khi bị nghẽn, rồi xin keyframe.
 - PCM 48 kHz stereo 16-bit là 1,5 Mbit/s, thừa chỗ trên USB 2.0.
 
-### 3.4 Relay Hub (Phone-Hub)
+### 3.4 Relay Hub (Phone-Relay, `relay-hub`)
 
 - `HubService` (foreground service, loại `connectedDevice`), chạy khi accessory được cắm — **đã có phần 1 và 4**:
   1. Mở accessory, chờ `HU_HELLO`, gửi `HUB_HELLO` với danh sách nguồn.
@@ -191,7 +191,7 @@ Thư viện `relay` (Android library, minSdk 23, không phụ thuộc gì khác)
 
 Không đổi Settings, chuỗi dịch hay giao diện của DiPlay.
 
-### 3.8 Relay Display (HU-Controller) — **đã có phần service và link**
+### 3.8 Relay Display (Phone-Relay, `relay-display`) — **đã có phần service và link**
 
 - `RelayDisplayService`: foreground service, chạy từ lúc boot (`BootReceiver`), giữ màn hình kết nối kể cả khi activity ở nền.
   - Nghe `USB_DEVICE_ATTACHED`/`DETACHED`, xin quyền USB, hỏi `GET_PROTOCOL`, chuyển phone sang AOA, mở link, chạy `DisplaySession` (hello, ping, log).
@@ -220,18 +220,17 @@ Không đổi Settings, chuỗi dịch hay giao diện của DiPlay.
 | # | Việc | Nơi | Trạng thái |
 |---|---|---|---|
 | 0 | DiPlay WIRELESS trên CPH1912 | DiPlay | **Xong**: chạy ổn |
-| 1 | Thư viện `relay`: tầng kênh, khung điều khiển, link AOA hai phía | Phone-Hub, HU-Controller | **Xong**: 18 unit test qua |
-| 2 | Hub: accessory, kênh điều khiển, tìm nguồn, bind nguồn, socket nội bộ, chuyển byte | Phone-Hub | **Xong**: CarPlay chạy qua hub. Còn: pin SHA-256 của hub trong nguồn (DiPlay đang để trống) |
-| 3 | Relay Display: service, AOA host, hello, ping | HU-Controller | **Xong** trên phone 1 ⇄ phone 2 |
+| 1 | Thư viện `relay`: tầng kênh, khung điều khiển, link AOA hai phía | Phone-Relay | **Xong**: 18 unit test qua |
+| 2 | Hub: accessory, kênh điều khiển, tìm nguồn, bind nguồn, socket nội bộ, chuyển byte | Phone-Relay | **Xong**: CarPlay chạy qua hub. Còn: pin SHA-256 của hub trong nguồn (DiPlay đang để trống) |
+| 3 | Relay Display: service, AOA host, hello, ping | Phone-Relay | **Xong** trên phone 1 ⇄ phone 2 |
 | 4 | Tầng phiên trong `relay`: khung media/input, `SessionSender` (ưu tiên điều khiển > tiếng > hình, bỏ hình tới keyframe khi nghẽn), unit test | cả ba | **Xong** |
 | 5 | DiPlay nguồn: `RelaySourceService`, `RelayMediaSink` (PCM), `RelayInputRouter`, `RelayCarPlay` | DiPlay | **Xong**: file mới trong `common/.../xcertplay/relay/`; chỉ sửa `settings.gradle.kts`, `common/build.gradle.kts`, manifest của `common`. Vị trí gửi iPhone tắt trong chế độ relay |
-| 6 | Relay Display: hình (decoder độ trễ thấp), tiếng (AudioTrack theo loại, duck), touch, màn trạng thái | HU-Controller | **Xong** trên phone 2 |
-| 7 | Phím vô lăng | HU-Controller, DiPlay | **Một phần**: phím media/cuộc gọi của Android trên HU → `KEY` → nút media, knob, Siri, nghe/cúp máy của DiPlay. Chưa có nhấn giữ, chưa test Siri, cuộc gọi, mic |
+| 6 | Relay Display: hình (decoder độ trễ thấp), tiếng (AudioTrack theo loại, duck), touch, màn trạng thái | Phone-Relay | **Xong** trên phone 2 |
+| 7 | Phím vô lăng | Phone-Relay, DiPlay | **Một phần**: phím media/cuộc gọi của Android trên HU → `KEY` → nút media, knob, Siri, nghe/cúp máy của DiPlay. Chưa có nhấn giữ, chưa test Siri, cuộc gọi, mic |
 | 8 | Chạy lại toàn bộ trên TS8. Đo trễ chạm→hình, bitrate, rút/cắm lại, phone tắt màn, dừng/mở lại nguồn | | Chưa |
 
 Kiểm mỗi bước:
-- Phone-Hub: `.\gradlew.bat :relay:testDebugUnitTest :app:assembleDebug :app:lintDebug`
-- HU-Controller: `.\gradlew.bat :relay:testDebugUnitTest :display:assembleDebug :display:lintDebug`
+- Phone-Relay: lệnh trong `AGENTS.md` của nó.
 - DiPlay: lệnh CI trong `AGENTS.md`.
 
 ## 5. Tiêu chí xong
