@@ -4,7 +4,7 @@ Shared by the repos of the phone relay. Keep the copies in Phone-Relay and DiPla
 (`docs/PHONE_RELAY_STATUS.md`) the same, and update them at the end of every work session.
 The design and the measurements are in DiPlay's `docs/PHONE_RELAY.md`.
 
-Last update: 2026-12-24 (review of the connection handling; simulated, not run on the phones).
+Last update: 2026-12-27 (YouTube as a source, on the branch `youtube-source`; slow local socket fixed).
 
 ## What runs today
 
@@ -23,6 +23,7 @@ iPhone ─BT+Wi-Fi─► DiPlay (source) ─local socket─► Relay Hub ══U
 | Relay Display | Phone-Relay `relay-display` | Foreground service holds the link. Full-screen video with a low-latency decoder, audio per kind with ducking, touch and media keys to the source. Home screen with the phone's state and the source apps; Back while a source plays opens it as a menu to switch or stop the source. Log panel, one log file per connection. Waits up to 60 s for the hub's first answer (the phone's USB dialog for Relay Hub) and says so on the home screen; 5 s link timeout after that. Exit button stops the service and closes the app. |
 | DiPlay source | DiPlay `common/.../xcertplay/relay/` | `RelaySourceService`: CarPlay over WIRELESS for the head unit, video passed through, audio decoded to PCM on the phone, touch and keys to the CarPlay controller. |
 | Android Auto source | open-headunit `relay/` (copy of the library) and `app/.../openheadunit/relay/` | `RelaySourceService`: starts the app's normal Android Auto connection with no projection screen, passes the main video's H.264/H.265 through and the PCM audio, turns the head unit's touch and keys into Android Auto input. Builds, lint and unit tests pass; **not run on the phones yet**. |
+| YouTube source | Phone-Relay `relay-youtube` (branch `youtube-source`) | `YouTubeSourceService` starts a root process that shows the phone's YouTube app on a display of its own and sends its picture (H.264) and sound; touch and keys go back to the app. Runs with Relay Display for Windows; not tried on Relay Display for Android. |
 
 Confirmed on the two phones: video, touch, music, Relay Display in the background and back (picture
 returns in about 0.2 s), one USB permission dialog, the new Relay Hub screen, switching sources
@@ -223,9 +224,60 @@ HUC-Win. The stutter comes from the Wi-Fi leg.
 - Unit tests pass; **not run on the phones or with a phone on the PC yet**, and the new layout has not been looked at.
 - Occasional crackling reported on the PC: not diagnosed yet. Match the time of a crackle with the dropout lines.
 
+## YouTube source (2026-12-27)
+
+YouTube app (CPH1912, Android 8.1, root) -> `relay-youtube` -> Relay Hub -> USB -> Relay Display for Windows.
+The hub and the head units needed no change.
+
+- `MirrorServer` runs as root through `su` and `app_process`: a virtual display (at most 1280 x 720, 480 dp on the short
+  side), H.264 at 30 fps and 8 Mbit/s, sound from `REMOTE_SUBMIX`. The phone's panel is off meanwhile. The encoder cannot
+  be left out: 720p30 is about 330 Mbit/s uncompressed.
+- Touch on Android 8 and 9: a one-finger touchscreen made with `/dev/uhid` and tied to the display. Android 10 and later
+  get injected events; that path has not been run.
+- From 600 dp on YouTube uses its tablet layout, whose player stays black on this display.
+- YouTube ignores a tap on the video there, so `PlayerTaps` presses Enter until the controls are there. It presses Page
+  down first, because Android keeps the first key after a touch for itself.
+- Controls shown by a key do not hide by themselves. A pressed button starts YouTube's own three seconds, so `PlayerTaps`
+  presses the clock twice (time left and back again); not in live videos. Built and unit tested; pressed by hand over adb
+  it worked, the app's own version has not been run on the phone.
+- YouTube's back button next to the title returns to the page before the video (tried with search results), with the video
+  in the mini player. It gets the finger alone; the app used to open the home page on top. The "exit full screen" button
+  does nothing. Back and Home still open the home page.
+- **Open: a tap beside the buttons does not hide the controls at once.** Enter, other keys, the full-screen button, the
+  panels and the time bar were tried; none does it. The likely cause of this and of the black tablet player: Android 8.1
+  reports stable insets as large as the display. Untested idea: `wm overscan` on that display.
+- `AppScreen` reads the state from Android's dump of YouTube's views by their names, so a YouTube update can break it;
+  touches still reach the app then. Known good: YouTube 20.26.40. The tool `dumpsys` prints nothing for root on this
+  phone; the activity service itself answers.
+- Something else opened on the phone takes the focus and YouTube stops reacting; the next tap on the head unit gives it back.
+- **Fixed: slow local socket.** `LocalSocket.flush()` sleeps 10 ms on Android, so a source could send only about 95
+  messages a second: the picture stood still and 7 % of the sound was missing. `LocalSocketLink` no longer flushes, in all
+  three repos. DiPlay and open-headunit had the same limit; whether it caused their stutter has not been measured, and
+  the apps on the phone still have the old library.
+- Measured before the control changes: 29.9 fps shown, 10.2 Mbit/s, nothing dropped, sound complete.
+- Control checked over adb: controls, mini player and back to full size, "More videos" and picking one, Back, and focus
+  taken by the phone. A long run was stopped after two minutes: no dropped frame and full sound in its first minute.
+- Reported by the driver: a jerk when making the video small. A test script was opening videos at the same time; alone
+  the change is one cut, with the mini player gone for 4 frames. To be confirmed by hand.
+- One YouTube, one session: a second mirror process (as in a test over adb) takes the app away and leaves the first
+  display black until the next tap or Home.
+- Sound came from the phone's speaker after a second mirror had run: when one recorder of `REMOTE_SUBMIX` stops, Android
+  takes the route away from the others, which then record silence. `MediaSound` checks the route once a second and records
+  again. The recovery itself has not been tried yet.
+- Keyboard: Android 8 and 9 show theirs only on the phone's screen, so `Keyboard` draws one in a window on YouTube's
+  display. It travels in the video; the head units needed no change. It comes up when Android's input method service says a
+  keyboard is up for YouTube (looked at after each tap or key). Vietnamese by Telex, no capitals. Text is pasted and the
+  clipboard put back afterwards, because Gboard adds its own Vietnamese marks to key events. Typing, deleting and searching
+  worked on Relay Display for Windows.
+- Not checked: lips against voice (the picture is held back 200 ms, the head unit's automatic buffer can be longer),
+  pulling the cable while it plays.
+
 ## In progress
 
-Nothing.
+- YouTube source, paused on 2026-12-27: try the new control behaviour on Relay Display for Windows (controls come up fast
+  and hide by themselves, the back button returns to the search), then try Relay Display for Android.
+- Decide whether the YouTube source moves into Relay Hub (one app and one root grant fewer; the hub then does more than
+  forward bytes).
 
 ## Next
 
