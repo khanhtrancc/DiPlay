@@ -354,3 +354,18 @@ Useful on the TS8 to check the decoder, USB bandwidth and latency apart from Car
   (`adb` alone changes phone 1's USB identity and asks for permission again).
 - Phone 2 cannot inject keys (`input keyevent` is refused): Back and touches need a person.
 - Logs: `adb logcat -s RelayDisplay`, `-s RelayHub`, `-s DiPlayRelay`, or the session files.
+
+## NewTube source, and ending apps that are not shown (2026-12-28)
+
+NewTube (`NewTube`, branch `phone-relay` of a local clone, not pushed) sends its own display and sound to Relay Hub.
+
+- Relay Hub ends a source app 2 s after another one is picked or it is stopped (`SourceHost.quit`): `am force-stop` as root,
+  else `killBackgroundProcesses`. Not when the link only drops, and not when the same app is opened again in the meantime.
+- `ControlMessage.PhoneState` ends with the phone's Bluetooth name. It is optional, so older hubs and head units still work.
+  From Android 12 on the hub asks for the Bluetooth permission.
+- A hub that goes on with a running source asks it for a keyframe. An encoder makes one only of a new picture, so NewTube
+  draws its page again then; without that a page that stood still stayed black after the head unit restarted.
+- Android 9 clears the token of a dialog whose attributes change after it opened, as NewTube's menus over the full-screen player do.
+  `RelayInput` then finds the dialog's activity by its context.
+- Relay Display for Windows speaks Vietnamese whatever the language of Windows is, and shows DiPlay as "CarPlay".
+  Relay Display for Android has none of these changes to the screen yet.

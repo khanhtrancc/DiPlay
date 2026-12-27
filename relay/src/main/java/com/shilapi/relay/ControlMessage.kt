@@ -37,7 +37,8 @@ sealed class ControlMessage {
     /**
      * The phone that runs the hub, for the head unit's screen: its [name], and how it is on the air. [ssid] is the
      * Wi-Fi network it is on, [hotspotSsid] and [hotspotPassword] are the settings of its own hotspot, also while that
-     * is off; blank when Android does not tell. Sent after the hello and at every change.
+     * is off, [bluetoothName] is what other devices see it as; blank when Android does not tell. Sent after the hello and at
+     * every change.
      */
     data class PhoneState(
         val name: String,
@@ -45,6 +46,7 @@ sealed class ControlMessage {
         val ssid: String = "",
         val hotspotSsid: String = "",
         val hotspotPassword: String = "",
+        val bluetoothName: String = "",
     ) : ControlMessage() {
         // For logs, so without the networks.
         override fun toString() = "PhoneState(name=$name, network=$network)"
@@ -111,7 +113,7 @@ sealed class ControlMessage {
                 }
                 is PhoneState -> {
                     out.writeByte(TYPE_PHONE_STATE); out.writeUTF(name); out.writeByte(network.code); out.writeUTF(ssid)
-                    out.writeUTF(hotspotSsid); out.writeUTF(hotspotPassword)
+                    out.writeUTF(hotspotSsid); out.writeUTF(hotspotPassword); out.writeUTF(bluetoothName)
                 }
                 is Unknown -> throw IllegalStateException("cannot encode an unknown message")
             }
@@ -164,9 +166,9 @@ sealed class ControlMessage {
                         TYPE_PONG -> Pong(input.readLong(), input.readLong())
                         TYPE_LOG -> Log(input.readUTF(), input.readUTF())
                         TYPE_PHONE_STATE -> {
-                            // The first hubs with this message ended it after the Wi-Fi network.
+                            // The first hubs with this message ended it after the Wi-Fi network, later ones after the hotspot.
                             fun more() = if (input.available() > 0) input.readUTF() else ""
-                            PhoneState(input.readUTF(), Network.of(input.readUnsignedByte()), input.readUTF(), more(), more())
+                            PhoneState(input.readUTF(), Network.of(input.readUnsignedByte()), input.readUTF(), more(), more(), more())
                         }
                         else -> Unknown(type)
                     }
