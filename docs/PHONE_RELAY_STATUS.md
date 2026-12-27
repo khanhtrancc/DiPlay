@@ -272,6 +272,15 @@ The hub and the head units needed no change.
 - Not checked: lips against voice (the picture is held back 200 ms, the head unit's automatic buffer can be longer),
   pulling the cable while it plays.
 
+## Launcher look of the head unit (2026-12-27)
+
+- Relay Display for Windows has a new look, as a car launcher: three tabs: home (cards with the clock and phone, the
+  car with what runs, shortcuts, apps), screen (the source over the whole window, or what the app waits
+  for) and settings (display, Wi-Fi, sound, system). See "Pages" in its README.
+- The display mode "simple" has what the app had before. "Advanced" (GPS speed and more) is listed but not made yet.
+- Relay Display for Android keeps its old look until the user asks for the move. The picture of the car needs its credit there too.
+- UI tests pass; the user has not tried it in the car yet.
+
 ## In progress
 
 - YouTube source, paused on 2026-12-27: try the new control behaviour on Relay Display for Windows (controls come up fast
