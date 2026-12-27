@@ -368,4 +368,38 @@ NewTube (`NewTube`, branch `phone-relay` of a local clone, not pushed) sends its
 - Android 9 clears the token of a dialog whose attributes change after it opened, as NewTube's menus over the full-screen player do.
   `RelayInput` then finds the dialog's activity by its context.
 - Relay Display for Windows speaks Vietnamese whatever the language of Windows is, and shows DiPlay as "CarPlay".
-  Relay Display for Android has none of these changes to the screen yet.
+  Relay Display for Android does so too.
+
+## The phone's screen as a source, and Relay Media (2026-12-28)
+
+Relay Hub is a source itself: `relay-hub/.../mirror/` shows the whole screen of the phone on the head unit and puts its touches
+and keys into the phone. It is the one source that is not an app of its own, because it needs the root right the hub already has.
+
+- `MirrorService` joins the hub like any source and starts two processes with `app_process`: `MirrorServer` as the shell user
+  (picture, touches, keys) and `SoundServer` as root (what the phone plays, which is then silent itself). They speak
+  `SessionMessage`s over their standard input and output and end when it closes.
+- The picture has the head unit's shape, up to 1920x1080, with the phone's screen in the middle; it follows a turn of the phone.
+  The phone's screen stays on, dimmed; a touch wakes it when it was switched off. Pages that forbid screenshots stay black.
+- When the source is left, a player that still plays is paused, so that it does not go on aloud on the phone.
+- `AndroidSourceHost.quit` skips the hub's own package: a force-stop would end the hub.
+- Without root it ends with a message that says so. A way without root (MediaProjection and an accessibility service) is not written.
+- Tested on phone 1 (Android 8.1) with Relay Display for Windows: 1080p30 video at 30 frames a second, none dropped, sound,
+  touch, turning, screen off, leaving, and going on after the head unit restarts. Not tested: other Android versions (from 14 on
+  another system call makes the picture), Relay Display for Android, sound and picture by ear, phone calls.
+
+Relay Media (`Relay-Media`, local repository, no remote) plays the music and videos of one chosen folder each; see its README.
+
+## Launcher look of Relay Display for Android (2026-12-28)
+
+The launcher of Relay Display for Windows, drawn with plain Android views (`relay-display/.../ui/`): home, screen and settings
+(display, Wi-Fi, sound, USB, system), CarPlay as DiPlay's name, always Vietnamese, home and back buttons over the source.
+
+- Flat translucent colours stand in for the glass and its shadows. The pictures and icon fonts are those of the Windows app;
+  the credits are in Settings > System and must stay.
+- Android 6 emulator, 1280x720: the APK grew from 1.97 to 2.00 MB. The home page takes 15 MB (PSS, before: 10 MB); after all
+  pages were opened about 18 MB while a source plays, its pictures let go of, and no more after six rounds. No frames while it stands still.
+- A view over the video that is moved with `x`/`y` must call `requestTransparentRegion`, or Android 6 does not show it at its new place.
+- `adb shell am broadcast -n com.shilapi.relaydisplay/.DemoReceiver --es state <none|lost|allow|connected|starting|waiting|error|failed|newtube|playing>`
+  shows a made-up state in debug builds.
+- Tested on the emulator only, with made-up states, at 800x480, 1024x600 and 1280x720. Not tested yet: with a phone and real
+  video, on the head unit, on Android 4.4.
