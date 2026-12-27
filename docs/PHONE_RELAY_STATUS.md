@@ -201,6 +201,28 @@ head unit ignores the message and an older hub does not send it, so the protocol
 
 **Not tried yet** on a head unit or a phone; only the unit tests ran. Reading ColorOS's hotspot file is a guess from AOSP's format.
 
+## Audio stutter (2026-12-24, measured, not fixed)
+
+Android Auto phone (Xiaomi, `QuocKien_2`, -65 dBm) -> open-headunit and Relay Hub (CPH1912, `QuocKien`) -> USB ->
+HUC-Win. The stutter comes from the Wi-Fi leg.
+
+- open-headunit: audio arrives up to 160-440 ms late while the source timestamps stay regular (at most 47 ms apart).
+- USB leg is fine: ping round trip below 7 ms, slowest write below 6 ms.
+- CPH1912 screen off: pings to the router reach 204 ms (22 of 449 above 50 ms); screen on: at most 21 ms. Wi-Fi power
+  save, in spite of open-headunit's high-performance Wi-Fi lock. One 90 s run each.
+- Pings to the Android Auto phone stay slow with the screen on (72 of 449 above 50 ms): its own link also adds delay.
+- Both head units start a stream with only 80 ms buffered (`PREBUFFER`, `PREBUFFER_MS`).
+
+## Audio buffer and new name (2026-12-24)
+
+- HUC-Win is now **Relay Display for Windows** (folder and GitHub repo `Relay-Display-Windows`).
+  Older sections use the old name. It moves its old settings and log folders to the new name.
+- Both head units gather 200 ms of sound by default (was 80 ms), set on the home screen from 80 to 600 ms, next to
+  the Wi-Fi settings. Auto mode raises the buffer after a dropout and lowers it after 30 s with sound to spare
+  (`BufferControl.kt`, `buffer.rs`). Each dropout is logged.
+- Unit tests pass; **not run on the phones or with a phone on the PC yet**, and the new layout has not been looked at.
+- Occasional crackling reported on the PC: not diagnosed yet. Match the time of a crackle with the dropout lines.
+
 ## In progress
 
 Nothing.
