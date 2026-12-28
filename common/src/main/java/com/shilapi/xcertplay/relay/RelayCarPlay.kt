@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import com.shilapi.relay.NowPlayingSender
 import com.shilapi.relay.SessionMessage
 import com.shilapi.relay.SessionMessage.SourceStatus
 import com.shilapi.relay.SessionSender
@@ -52,6 +53,8 @@ internal class RelayCarPlay(
     private val width = caps.widthPx and 1.inv()
     private val height = caps.heightPx and 1.inv()
     private var controller: CarPlayController? = null
+    /** While the head unit shows what plays. */
+    private var nowPlaying: NowPlayingSender? = null
     private var sink: RelayMediaSink? = null
     private var microphone: AndroidMediaSink? = null
     private var generation = 0
@@ -107,6 +110,8 @@ internal class RelayCarPlay(
     fun close() = main.post {
         closed = true
         stopController()
+        nowPlaying?.close()
+        nowPlaying = null
         io.shutdown()
     }
 
@@ -174,6 +179,7 @@ internal class RelayCarPlay(
                 clearPairRecord = { key -> AirPlayPersistence.clearLockdownRecord(context, key) },
             )
             controller = next
+            if (nowPlaying != null) listenForSong(next)
             sink = relaySink
             microphone = mic
             next.start()
@@ -290,10 +296,32 @@ internal class RelayCarPlay(
         }, restartDelayMs(failures))
     }
 
+    fun wantSong(wanted: Boolean) = main.post {
+        if (closed || wanted == (nowPlaying != null)) return@post
+        nowPlaying?.close()
+        nowPlaying = if (wanted) NowPlayingSender(sender::send) else null
+        controller?.let(::listenForSong)
+    }
+
+    private fun listenForSong(to: CarPlayController) {
+        val wanted = nowPlaying != null
+        to.nowPlayingListener = if (wanted) { _ -> main.post { tellSong(to) } } else null
+        to.artworkListener = if (wanted) { _, _ -> main.post { tellSong(to) } } else null
+        if (wanted) tellSong(to)
+    }
+
+    /** The iPhone's song, for the head unit's own page. */
+    private fun tellSong(from: CarPlayController) {
+        if (from !== controller) return
+        val song = from.nowPlayingSnapshot()
+        nowPlaying?.show(song.title, song.artist, song.playing, from.matchingArtworkSnapshot(song.artworkTransferId)?.bytes)
+    }
+
     private fun stopController() {
         main.removeCallbacks(stuck)
         val old = controller ?: return
         controller = null
+        nowPlaying?.clear()
         runCatching { old.close() }
         sink?.close()
         sink = null

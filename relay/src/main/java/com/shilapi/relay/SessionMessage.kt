@@ -115,6 +115,24 @@ sealed class SessionMessage {
      */
     data class Picture(val wanted: Boolean) : SessionMessage()
 
+    /**
+     * Head unit → source: whether it shows what plays. Until it says so the source tells nothing of it, and does nothing
+     * for it: no listeners, no pictures.
+     */
+    data class NowPlayingWanted(val wanted: Boolean) : SessionMessage()
+
+    /** Source → head unit: the song or video that [playing] tells of; a blank [title] when there is none. See [NowPlayingSender]. */
+    data class NowPlaying(val title: String, val artist: String = "", val playing: Boolean = false) : SessionMessage()
+
+    /** Source → head unit: the picture (JPEG or PNG) of the last [NowPlaying]; empty when it has none. */
+    class NowPlayingArt(val data: ByteArray) : SessionMessage() {
+        override fun equals(other: Any?): Boolean = other is NowPlayingArt && other.data.contentEquals(data)
+
+        override fun hashCode(): Int = data.contentHashCode()
+
+        override fun toString(): String = "NowPlayingArt(${data.size} bytes)"
+    }
+
     /** A message this version does not decode. */
     class Other(val type: Int, val flags: Int, val body: ByteArray) : SessionMessage() {
         override fun equals(other: Any?): Boolean =
@@ -259,6 +277,16 @@ sealed class SessionMessage {
                 is Picture -> {
                     out.writeByte(TYPE_PICTURE); out.writeByte(if (wanted) FLAG_WANTED else 0)
                 }
+                is NowPlayingWanted -> {
+                    out.writeByte(TYPE_NOW_PLAYING_WANTED); out.writeByte(if (wanted) FLAG_WANTED else 0)
+                }
+                is NowPlaying -> {
+                    out.writeByte(TYPE_NOW_PLAYING); out.writeByte(if (playing) FLAG_PLAYING else 0)
+                    out.writeUTF(title); out.writeUTF(artist)
+                }
+                is NowPlayingArt -> {
+                    out.writeByte(TYPE_NOW_PLAYING_ART); out.writeByte(0); out.write(data)
+                }
                 is Other -> {
                     out.writeByte(type); out.writeByte(flags); out.write(body)
                 }
@@ -286,6 +314,9 @@ sealed class SessionMessage {
         const val TYPE_WIFI_CONFIG = 15
         const val TYPE_SET_WIFI_MODE = 16
         const val TYPE_PICTURE = 17
+        const val TYPE_NOW_PLAYING = 18
+        const val TYPE_NOW_PLAYING_ART = 19
+        const val TYPE_NOW_PLAYING_WANTED = 20
 
         private const val HEADER = 2
         private const val FLAG_NIGHT = 1
@@ -294,6 +325,7 @@ sealed class SessionMessage {
         private const val FLAG_DUCKED = 1
         private const val FLAG_DOWN = 1
         private const val FLAG_WANTED = 1
+        private const val FLAG_PLAYING = 1
 
         fun decode(payload: ByteArray): SessionMessage {
             if (payload.size < HEADER) throw RelayProtocolException("session message of ${payload.size} bytes")
@@ -371,6 +403,9 @@ sealed class SessionMessage {
                         }
                         TYPE_SET_WIFI_MODE -> WifiLinkMode.of(input.readUnsignedByte())?.let { SetWifiMode(it, input.readUTF(), input.readUTF()) } ?: other()
                         TYPE_PICTURE -> Picture(flags and FLAG_WANTED != 0)
+                        TYPE_NOW_PLAYING_WANTED -> NowPlayingWanted(flags and FLAG_WANTED != 0)
+                        TYPE_NOW_PLAYING -> NowPlaying(input.readUTF(), input.readUTF(), flags and FLAG_PLAYING != 0)
+                        TYPE_NOW_PLAYING_ART -> NowPlayingArt(payload.copyOfRange(HEADER, payload.size))
                         else -> other()
                     }
                 }

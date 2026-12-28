@@ -472,3 +472,9 @@ new network with a typed-in password (4 s). Not tested on a phone: NewTube behin
 ## 2026-12-28: `ControlMessage.KeepScreenOn`
 
 The `relay` library has a new message between Relay Hub and the head unit. DiPlay does not use it; see Phone-Relay `docs/STATUS.md`.
+
+## 2026-12-28: the song that plays
+
+While the head unit asks for it (`SessionMessage.NowPlayingWanted`, only in its advanced mode), `RelayCarPlay` sends title, artist,
+cover and play or pause of CarPlay (`NowPlaying`, `NowPlayingArt`). Without that it does not listen for songs. Not tried with an
+iPhone yet; see Phone-Relay `docs/STATUS.md`.

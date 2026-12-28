@@ -26,6 +26,15 @@ class SessionMessageTest {
         )
         SessionMessage.WifiLinkMode.entries.forEach { roundTrip(SessionMessage.SetWifiMode(it)) }
         roundTrip(SessionMessage.SetWifiMode(SessionMessage.WifiLinkMode.SOURCE_HOTSPOT, "CarNet", "pässword1"))
+        roundTrip(SessionMessage.NowPlaying("Nắng ấm xa dần", "Sơn Tùng", playing = true))
+        roundTrip(SessionMessage.NowPlaying(""))
+        roundTrip(SessionMessage.NowPlayingWanted(true))
+        roundTrip(SessionMessage.NowPlayingWanted(false))
+        assertEquals(listOf<Byte>(20, 1), SessionMessage.NowPlayingWanted(true).encode().toList())
+        roundTrip(SessionMessage.NowPlayingArt(byteArrayOf(1, 2, 3)))
+        roundTrip(SessionMessage.NowPlayingArt(ByteArray(0)))
+        assertEquals(listOf<Byte>(18, 1, 0, 1, 'A'.code.toByte(), 0, 1, 'B'.code.toByte()), SessionMessage.NowPlaying("A", "B", true).encode().toList())
+        assertEquals(listOf<Byte>(19, 0, 7), SessionMessage.NowPlayingArt(byteArrayOf(7)).encode().toList())
         roundTrip(SessionMessage.Other(199, 3, byteArrayOf(0, 0, 0, 1, 0x65)))
         roundTrip(SessionMessage.Other(200, 0, ByteArray(0)))
     }

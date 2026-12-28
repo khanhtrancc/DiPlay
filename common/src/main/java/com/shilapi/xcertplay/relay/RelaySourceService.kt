@@ -100,6 +100,7 @@ class RelaySourceService : Service() {
         val radio = RelayRadioLock(this)
         val status: (SourceStatus, String) -> Unit = { state, text -> sender.send(SessionMessage.Status(state, false, text)) }
         var screen: SessionMessage.DisplayCaps? = null
+        var songs = false
         val startCarPlay = {
             screen?.let { caps ->
                 carPlay?.close()
@@ -108,6 +109,7 @@ class RelaySourceService : Service() {
                 carPlay = next
                 status(SourceStatus.WAITING_FOR_PHONE, "Starting CarPlay")
                 next.start()
+                if (songs) next.wantSong(true)
             }
             Unit
         }
@@ -138,6 +140,10 @@ class RelaySourceService : Service() {
                     is SessionMessage.Key -> router?.key(message)
                     SessionMessage.KeyframeRequest -> carPlay?.requestKeyframe()
                     is SessionMessage.Appearance -> carPlay?.setNight(message.night)
+                    is SessionMessage.NowPlayingWanted -> {
+                        songs = message.wanted
+                        carPlay?.wantSong(songs)
+                    }
                     is SessionMessage.End -> {
                         log("session ended by the other side: ${message.reason}")
                         break
