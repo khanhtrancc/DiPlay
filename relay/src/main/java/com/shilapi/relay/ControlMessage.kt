@@ -73,6 +73,15 @@ sealed class ControlMessage {
      */
     data class KeepScreenOn(val on: Boolean) : ControlMessage()
 
+    /**
+     * The source that plays on, unseen, while another one has the screen; blank for none. Sent when a head unit's source
+     * starts and at every change, which also says that the hub takes [StopOne].
+     */
+    data class PlaysBehind(val sourceId: String) : ControlMessage()
+
+    /** Stops only [sourceId], where [StopSource] stops all. When it had the screen, the source that played behind gets it. */
+    data class StopOne(val sourceId: String) : ControlMessage()
+
     /** A log line from the phone, for testing while adb cannot reach it. Debug builds only. */
     data class Log(val origin: String, val line: String) : ControlMessage()
 
@@ -145,6 +154,12 @@ sealed class ControlMessage {
                 is KeepScreenOn -> {
                     out.writeByte(TYPE_KEEP_SCREEN_ON); out.writeBoolean(on)
                 }
+                is PlaysBehind -> {
+                    out.writeByte(TYPE_PLAYS_BEHIND); out.writeUTF(sourceId)
+                }
+                is StopOne -> {
+                    out.writeByte(TYPE_STOP_ONE); out.writeUTF(sourceId)
+                }
                 is Unknown -> throw IllegalStateException("cannot encode an unknown message")
             }
         }
@@ -164,6 +179,8 @@ sealed class ControlMessage {
         private const val TYPE_JOIN_WIFI = 10
         private const val TYPE_WIFI_NETWORKS = 11
         private const val TYPE_KEEP_SCREEN_ON = 12
+        private const val TYPE_PLAYS_BEHIND = 13
+        private const val TYPE_STOP_ONE = 14
 
         /** writeUTF holds at most 65535 bytes; 8000 characters stay below it in any script. */
         private const val MAX_LOG_CHARS = 8000
@@ -206,6 +223,8 @@ sealed class ControlMessage {
                         TYPE_JOIN_WIFI -> JoinWifi(input.readUTF(), input.readUTF())
                         TYPE_WIFI_NETWORKS -> WifiNetworks(List(input.readUnsignedShort()) { input.readUTF() }, input.readUTF())
                         TYPE_KEEP_SCREEN_ON -> KeepScreenOn(input.readBoolean())
+                        TYPE_PLAYS_BEHIND -> PlaysBehind(input.readUTF())
+                        TYPE_STOP_ONE -> StopOne(input.readUTF())
                         else -> Unknown(type)
                     }
                 }

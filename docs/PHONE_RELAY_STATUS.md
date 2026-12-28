@@ -422,7 +422,13 @@ The launcher of Relay Display for Windows, drawn with plain Android views (`rela
 - The play, pause, next and previous keys are the player's, unless only the source in front makes a sound.
 - Picking the player again shows it at once. Picking another source, Stop, or a head unit that stays away ends both. A player
   that dies behind only falls silent.
-- The player's picture is still drawn and encoded behind, and dropped by the hub.
+- The player stops encoding its picture behind: the hub tells it with `SessionMessage.Picture` (17). It still draws the picture,
+  so that its page or video goes on as if it were seen. An older player ignores the message, and the hub drops its picture.
+  Measured on phone 1 with Relay Media behind Maps: 0 fps and all of the sound, and the picture is back at once with the screen.
+- `ControlMessage.PlaysBehind` (13, hub to head unit: the source behind, or blank) and `StopOne` (14, head unit to hub: a source)
+  let the driver stop one of the two. When the one in front is stopped, the player gets the screen. Relay Display for Windows
+  then shows a stop button for each; Relay Display for Android still has one button that stops both. Older sides ignore the messages.
+  Tested on phone 1 with Maps over Relay Media: each of the two stopped, the other went on.
 
 **The phone's Wi-Fi.** Settings > Wi-Fi of both head units has a form for another network while the source has no Wi-Fi link of
 its own (DiPlay and open-headunit keep their form).

@@ -36,6 +36,8 @@ class SessionMediaMessageTest {
         roundTrip(SessionMessage.KeyframeRequest)
         roundTrip(SessionMessage.Appearance(true))
         roundTrip(SessionMessage.Appearance(false))
+        roundTrip(SessionMessage.Picture(true))
+        roundTrip(SessionMessage.Picture(false))
     }
 
     @Test

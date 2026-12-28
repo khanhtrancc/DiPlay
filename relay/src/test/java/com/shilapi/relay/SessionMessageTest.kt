@@ -26,7 +26,7 @@ class SessionMessageTest {
         )
         SessionMessage.WifiLinkMode.entries.forEach { roundTrip(SessionMessage.SetWifiMode(it)) }
         roundTrip(SessionMessage.SetWifiMode(SessionMessage.WifiLinkMode.SOURCE_HOTSPOT, "CarNet", "pässword1"))
-        roundTrip(SessionMessage.Other(17, 3, byteArrayOf(0, 0, 0, 1, 0x65)))
+        roundTrip(SessionMessage.Other(199, 3, byteArrayOf(0, 0, 0, 1, 0x65)))
         roundTrip(SessionMessage.Other(200, 0, ByteArray(0)))
     }
 

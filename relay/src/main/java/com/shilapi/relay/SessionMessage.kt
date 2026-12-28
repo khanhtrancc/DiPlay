@@ -109,6 +109,12 @@ sealed class SessionMessage {
      */
     data class SetWifiMode(val mode: WifiLinkMode, val ssid: String = "", val password: String = "") : SessionMessage()
 
+    /**
+     * Relay Hub → source: whether anyone sees the source's picture. While it only plays behind another source
+     * ([wanted] is false), it need not encode one; when it is wanted again, it goes on with a keyframe.
+     */
+    data class Picture(val wanted: Boolean) : SessionMessage()
+
     /** A message this version does not decode. */
     class Other(val type: Int, val flags: Int, val body: ByteArray) : SessionMessage() {
         override fun equals(other: Any?): Boolean =
@@ -250,6 +256,9 @@ sealed class SessionMessage {
                     out.writeByte(TYPE_SET_WIFI_MODE); out.writeByte(0); out.writeByte(mode.code)
                     out.writeUTF(ssid); out.writeUTF(password)
                 }
+                is Picture -> {
+                    out.writeByte(TYPE_PICTURE); out.writeByte(if (wanted) FLAG_WANTED else 0)
+                }
                 is Other -> {
                     out.writeByte(type); out.writeByte(flags); out.write(body)
                 }
@@ -276,6 +285,7 @@ sealed class SessionMessage {
         const val TYPE_APPEARANCE = 14
         const val TYPE_WIFI_CONFIG = 15
         const val TYPE_SET_WIFI_MODE = 16
+        const val TYPE_PICTURE = 17
 
         private const val HEADER = 2
         private const val FLAG_NIGHT = 1
@@ -283,6 +293,7 @@ sealed class SessionMessage {
         private const val FLAG_KEYFRAME = 1
         private const val FLAG_DUCKED = 1
         private const val FLAG_DOWN = 1
+        private const val FLAG_WANTED = 1
 
         fun decode(payload: ByteArray): SessionMessage {
             if (payload.size < HEADER) throw RelayProtocolException("session message of ${payload.size} bytes")
@@ -359,6 +370,7 @@ sealed class SessionMessage {
                             WifiConfig(supported, current, credentialModes, input.readUTF())
                         }
                         TYPE_SET_WIFI_MODE -> WifiLinkMode.of(input.readUnsignedByte())?.let { SetWifiMode(it, input.readUTF(), input.readUTF()) } ?: other()
+                        TYPE_PICTURE -> Picture(flags and FLAG_WANTED != 0)
                         else -> other()
                     }
                 }

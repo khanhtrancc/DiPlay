@@ -38,6 +38,11 @@ class ControlMessageTest {
         assertEquals(listOf<Byte>(11, 0, 1, 0, 1, 'A'.code.toByte(), 0, 0), ControlMessage.WifiNetworks(listOf("A")).encode().toList())
         roundTrip(ControlMessage.KeepScreenOn(false))
         assertEquals(listOf<Byte>(12, 1), ControlMessage.KeepScreenOn(true).encode().toList())
+        assertEquals(listOf<Byte>(13, 0, 1, 'A'.code.toByte()), ControlMessage.PlaysBehind("A").encode().toList())
+        assertEquals(listOf<Byte>(14, 0, 1, 'A'.code.toByte()), ControlMessage.StopOne("A").encode().toList())
+        roundTrip(ControlMessage.PlaysBehind("com.shilapi.relaymedia"))
+        roundTrip(ControlMessage.PlaysBehind(""))
+        roundTrip(ControlMessage.StopOne("com.shilapi.relaymedia"))
         roundTrip(ControlMessage.Log("hub", "non-ASCII text: café, Ünïcode and emoji 🚗"))
     }
 
