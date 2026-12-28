@@ -403,3 +403,66 @@ The launcher of Relay Display for Windows, drawn with plain Android views (`rela
   shows a made-up state in debug builds.
 - Tested on the emulator only, with made-up states, at 800x480, 1024x600 and 1280x720. Not tested yet: with a phone and real
   video, on the head unit, on Android 4.4.
+
+## Google Maps, music behind the phone's screen, and the phone's Wi-Fi (2026-12-28)
+
+**Google Maps as a source.** `MapsService` is a `MirrorService` whose manifest entry names the app to show (`com.shilapi.relayhub.APP`).
+
+- `CarShape` gives the phone's own screen the head unit's shape as root (`wm size`, `wm density`, rotation) and opens the app; it
+  also turns the hardware overlays off, without which the MediaTek phone mirrors a small picture. The commands that undo it
+  are stored first, and run when the source is left or, after a crash, when the hub starts.
+- Home, or Back on the first page, opens the app again. Leaving the source ends the app.
+- Another app needs a service class, a manifest entry and a `<package>` query.
+
+**Music behind.** Relay Media and NewTube go on playing while the head unit shows the phone's screen or Maps
+(`SourceHost.playsBehind`, list in `AndroidSourceHost.PLAYERS`). DiPlay and open-headunit always run alone.
+
+- `SourceRunner` keeps the player in `behind`. `SourceRelay.attachSound` sends only its sound, in the session of the source in
+  front, with 64 added to the stream numbers; the head units mix it like any stream and needed no change.
+- The play, pause, next and previous keys are the player's, unless only the source in front makes a sound.
+- Picking the player again shows it at once. Picking another source, Stop, or a head unit that stays away ends both. A player
+  that dies behind only falls silent.
+- The player's picture is still drawn and encoded behind, and dropped by the hub.
+
+**The phone's Wi-Fi.** Settings > Wi-Fi of both head units has a form for another network while the source has no Wi-Fi link of
+its own (DiPlay and open-headunit keep their form).
+
+- `ControlMessage.JoinWifi` (10, head unit to hub: name, password; blank uses what the phone saved) and `WifiNetworks` (11, hub to
+  head unit: saved names, last problem). Older sides ignore them. From Android 10 on the phone does not tell the saved names.
+- When the phone cannot join, it goes back to the network it was on and the form says why. The form also says when the phone is there.
+
+Tested on phone 1 with Relay Display for Windows: Maps with touch, the phone's shape back after leaving and after the hub was
+replaced while Maps ran; Relay Media playing on through phone screen, Maps and back; Android Auto ending both; a saved network
+out of range (error after 21 s, back on the old one); a
+new network with a typed-in password (4 s). Not tested on a phone: NewTube behind, the play keys, voice guidance over music, Back and Home in Maps, Relay Display for Android.
+
+**Home page and Wi-Fi notice of both head units.**
+
+- The apps come as Android Auto, CarPlay (DiPlay), YouTube (NewTube), Relay Media, then the rest in the hub's order
+  (`SourceOrder` on Android, `FIRST` in `session.rs` on Windows).
+- While no app is open, its settings card is hidden and the apps have the whole row.
+- The notice about another network names the one the phone is on and the one the app is set up for. What is picked in the form
+  counts only once it is applied.
+- Relay Display for Android was looked at on the emulator with made-up states only (`DemoReceiver`, now with `--es wifi <name>`).
+
+**Relay Display for Android, brought closer to the Windows one.**
+
+- An app picked on the home page leaves that page up until its picture comes, also when it takes over from a playing one.
+- The head unit's change to night or day goes to the running source at once (`Appearance`, from `RelayDisplayService`).
+- `CarKeys`: arrows, Enter, Delete, page up/down and the letters of the Windows app go to the source while its picture is in
+  front. In the launcher they stay with the launcher. All play buttons work in both; stop is sent as pause, fast forward and
+  rewind as next and previous.
+- `MediaButtons`: a media session takes the play buttons while another app is in front (Android 5 and later), only while a source
+  runs. Each button is logged ("button:", "media button:"), to find out what a steering wheel sends.
+- The Wi-Fi settings show the app's picture.
+- Looked at on the Android 6 emulator with made-up states: what the buttons mean was seen in the log, not at a source. There the
+  system also opens Google's voice search on the voice key, over this app.
+- The picture still fills the screen, on purpose. On a screen wider than 16:9, Android Auto (open-headunit, picture fit "fill",
+  the default) sends a 16:9 picture drawn narrower and counts on the stretch; the other sources send the screen's shape. So black
+  bars, as Relay Display for Windows has them, make Android Auto look narrow there. Read from the code, not seen on such a screen.
+- Open, also from the code only: on a screen narrower than 16:9 (1024x600, 1024x768) Android Auto keeps margins free inside its
+  picture, and neither head unit cuts them off. The relay does not tell the head unit about them.
+
+## 2026-12-28: `ControlMessage.KeepScreenOn`
+
+The `relay` library has a new message between Relay Hub and the head unit. DiPlay does not use it; see Phone-Relay `docs/STATUS.md`.

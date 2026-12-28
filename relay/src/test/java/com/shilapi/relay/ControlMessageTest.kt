@@ -32,6 +32,12 @@ class ControlMessageTest {
             listOf<Byte>(9, 0, 1, 'A'.code.toByte(), 5, 0, 0, 0, 0, 0, 0, 0, 0),
             ControlMessage.PhoneState("A", ControlMessage.Network.HOTSPOT).encode().toList(),
         )
+        roundTrip(ControlMessage.JoinWifi("Quán cà phê", "12345678"))
+        roundTrip(ControlMessage.WifiNetworks(listOf("Quán cà phê", "home"), "No answer"))
+        assertEquals(listOf<Byte>(10, 0, 1, 'A'.code.toByte(), 0, 0), ControlMessage.JoinWifi("A").encode().toList())
+        assertEquals(listOf<Byte>(11, 0, 1, 0, 1, 'A'.code.toByte(), 0, 0), ControlMessage.WifiNetworks(listOf("A")).encode().toList())
+        roundTrip(ControlMessage.KeepScreenOn(false))
+        assertEquals(listOf<Byte>(12, 1), ControlMessage.KeepScreenOn(true).encode().toList())
         roundTrip(ControlMessage.Log("hub", "non-ASCII text: café, Ünïcode and emoji 🚗"))
     }
 

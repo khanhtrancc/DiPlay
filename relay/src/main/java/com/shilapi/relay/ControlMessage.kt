@@ -52,6 +52,27 @@ sealed class ControlMessage {
         override fun toString() = "PhoneState(name=$name, network=$network)"
     }
 
+    /** The driver has the phone join the Wi-Fi network [ssid]; a blank [password] uses the one the phone has saved. For when no source has [SessionMessage.WifiConfig]. */
+    data class JoinWifi(val ssid: String, val password: String = "") : ControlMessage() {
+        // For logs, so without the network.
+        override fun toString() = "JoinWifi"
+    }
+
+    /**
+     * Says that the hub takes [JoinWifi]. [saved] are the networks the phone has a password for, as far as Android tells;
+     * [problem] is what went wrong with the last [JoinWifi], or blank. Sent after the hello, at every change and as an answer.
+     */
+    data class WifiNetworks(val saved: List<String> = emptyList(), val problem: String = "") : ControlMessage() {
+        override fun toString() = "WifiNetworks(${saved.size} saved, problem=${problem.isNotEmpty()})"
+    }
+
+    /**
+     * Whether the phone keeps its screen on while the head unit is connected, because Wi-Fi is slow with the screen off.
+     * The head unit sends what the driver chose; the hub sends what holds, after the hello and at every change, which
+     * also says that it takes this message.
+     */
+    data class KeepScreenOn(val on: Boolean) : ControlMessage()
+
     /** A log line from the phone, for testing while adb cannot reach it. Debug builds only. */
     data class Log(val origin: String, val line: String) : ControlMessage()
 
@@ -115,6 +136,15 @@ sealed class ControlMessage {
                     out.writeByte(TYPE_PHONE_STATE); out.writeUTF(name); out.writeByte(network.code); out.writeUTF(ssid)
                     out.writeUTF(hotspotSsid); out.writeUTF(hotspotPassword); out.writeUTF(bluetoothName)
                 }
+                is JoinWifi -> {
+                    out.writeByte(TYPE_JOIN_WIFI); out.writeUTF(ssid); out.writeUTF(password)
+                }
+                is WifiNetworks -> {
+                    out.writeByte(TYPE_WIFI_NETWORKS); out.writeShort(saved.size); saved.forEach(out::writeUTF); out.writeUTF(problem)
+                }
+                is KeepScreenOn -> {
+                    out.writeByte(TYPE_KEEP_SCREEN_ON); out.writeBoolean(on)
+                }
                 is Unknown -> throw IllegalStateException("cannot encode an unknown message")
             }
         }
@@ -131,6 +161,9 @@ sealed class ControlMessage {
         private const val TYPE_PONG = 7
         private const val TYPE_LOG = 8
         private const val TYPE_PHONE_STATE = 9
+        private const val TYPE_JOIN_WIFI = 10
+        private const val TYPE_WIFI_NETWORKS = 11
+        private const val TYPE_KEEP_SCREEN_ON = 12
 
         /** writeUTF holds at most 65535 bytes; 8000 characters stay below it in any script. */
         private const val MAX_LOG_CHARS = 8000
@@ -170,6 +203,9 @@ sealed class ControlMessage {
                             fun more() = if (input.available() > 0) input.readUTF() else ""
                             PhoneState(input.readUTF(), Network.of(input.readUnsignedByte()), input.readUTF(), more(), more(), more())
                         }
+                        TYPE_JOIN_WIFI -> JoinWifi(input.readUTF(), input.readUTF())
+                        TYPE_WIFI_NETWORKS -> WifiNetworks(List(input.readUnsignedShort()) { input.readUTF() }, input.readUTF())
+                        TYPE_KEEP_SCREEN_ON -> KeepScreenOn(input.readBoolean())
                         else -> Unknown(type)
                     }
                 }
