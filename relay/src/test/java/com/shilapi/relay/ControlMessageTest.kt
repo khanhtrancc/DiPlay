@@ -43,6 +43,19 @@ class ControlMessageTest {
         roundTrip(ControlMessage.PlaysBehind("com.shilapi.relaymedia"))
         roundTrip(ControlMessage.PlaysBehind(""))
         roundTrip(ControlMessage.StopOne("com.shilapi.relaymedia"))
+        roundTrip(ControlMessage.Settings(mapOf("wifi.recent" to "Quán cà phê", "PC/audio.auto" to "true")))
+        roundTrip(ControlMessage.Settings(emptyMap()))
+        assertEquals(
+            listOf<Byte>(15, 0, 1, 0, 1, 'A'.code.toByte(), 0, 1, 'B'.code.toByte()),
+            ControlMessage.Settings(mapOf("A" to "B")).encode().toList(),
+        )
+        roundTrip(ControlMessage.LogPart("session-1.log", 70_000, false, ByteArray(ControlMessage.MAX_LOG_PART) { it.toByte() }))
+        assertEquals(
+            listOf<Byte>(16, 0, 1, 'A'.code.toByte(), 0, 0, 0, 2, 1, 0, 0, 0, 1, 7),
+            ControlMessage.LogPart("A", 2, true, byteArrayOf(7)).encode().toList(),
+        )
+        roundTrip(ControlMessage.LogTaken("session-1.log", 70_000, "no space"))
+        assertEquals(listOf<Byte>(17, 0, 1, 'A'.code.toByte(), 0, 0, 0, 3, 0, 0), ControlMessage.LogTaken("A", 3).encode().toList())
         roundTrip(ControlMessage.Log("hub", "non-ASCII text: café, Ünïcode and emoji 🚗"))
     }
 
@@ -57,6 +70,13 @@ class ControlMessageTest {
     fun longLogLineIsCut() {
         val message = ControlMessage.decode(ControlMessage.Log("hub", "x".repeat(100_000)).encode())
         assertEquals(8000, (message as ControlMessage.Log).line.length)
+    }
+
+    @Test
+    fun settingsAndLogPartsTellNoSecretsAndNoNonsense() {
+        assertEquals("Settings(1 values)", ControlMessage.Settings(mapOf("wifi" to "secret")).toString())
+        val tooLong = ControlMessage.LogPart("a", 0, true, ByteArray(ControlMessage.MAX_LOG_PART + 1)).encode()
+        assertThrows(RelayProtocolException::class.java) { ControlMessage.decode(tooLong) }
     }
 
     @Test

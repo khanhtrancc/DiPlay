@@ -82,6 +82,32 @@ sealed class ControlMessage {
     /** Stops only [sourceId], where [StopSource] stops all. When it had the screen, the source that played behind gets it. */
     data class StopOne(val sourceId: String) : ControlMessage()
 
+    /**
+     * The settings of the head units, which the hub keeps. The hub sends all of them before its [HubHello] and again as the
+     * answer to a change; the head unit sends those that changed. A hub that sends this also takes [LogPart].
+     * What the keys mean is up to the head units.
+     */
+    data class Settings(val values: Map<String, String>) : ControlMessage() {
+        // For logs, so without the networks and passwords in it.
+        override fun toString() = "Settings(${values.size} values)"
+    }
+
+    /**
+     * A piece of the head unit's log file [name], for the hub to keep: [data] belongs at [offset], and [last] ends the file.
+     * The head unit waits for [LogTaken] before it sends the next one, so that the link stays free for picture and sound.
+     */
+    class LogPart(val name: String, val offset: Int, val last: Boolean, val data: ByteArray) : ControlMessage() {
+        override fun equals(other: Any?): Boolean =
+            other is LogPart && other.name == name && other.offset == offset && other.last == last && other.data.contentEquals(data)
+
+        override fun hashCode(): Int = (name.hashCode() * 31 + offset) * 31 + data.contentHashCode()
+
+        override fun toString(): String = "LogPart($name, ${data.size} bytes at $offset, last=$last)"
+    }
+
+    /** The hub has [size] bytes of the log file [name] now; [problem] is why it could not take the last piece, or blank. */
+    data class LogTaken(val name: String, val size: Int, val problem: String = "") : ControlMessage()
+
     /** A log line from the phone, for testing while adb cannot reach it. Debug builds only. */
     data class Log(val origin: String, val line: String) : ControlMessage()
 
@@ -160,6 +186,17 @@ sealed class ControlMessage {
                 is StopOne -> {
                     out.writeByte(TYPE_STOP_ONE); out.writeUTF(sourceId)
                 }
+                is Settings -> {
+                    out.writeByte(TYPE_SETTINGS); out.writeShort(values.size)
+                    values.forEach { (key, value) -> out.writeUTF(key); out.writeUTF(value) }
+                }
+                is LogPart -> {
+                    out.writeByte(TYPE_LOG_PART); out.writeUTF(name); out.writeInt(offset); out.writeBoolean(last)
+                    out.writeInt(data.size); out.write(data)
+                }
+                is LogTaken -> {
+                    out.writeByte(TYPE_LOG_TAKEN); out.writeUTF(name); out.writeInt(size); out.writeUTF(problem)
+                }
                 is Unknown -> throw IllegalStateException("cannot encode an unknown message")
             }
         }
@@ -181,6 +218,12 @@ sealed class ControlMessage {
         private const val TYPE_KEEP_SCREEN_ON = 12
         private const val TYPE_PLAYS_BEHIND = 13
         private const val TYPE_STOP_ONE = 14
+        private const val TYPE_SETTINGS = 15
+        private const val TYPE_LOG_PART = 16
+        private const val TYPE_LOG_TAKEN = 17
+
+        /** The most bytes of a log file in one [LogPart]. */
+        const val MAX_LOG_PART = 16 * 1024
 
         /** writeUTF holds at most 65535 bytes; 8000 characters stay below it in any script. */
         private const val MAX_LOG_CHARS = 8000
@@ -225,6 +268,16 @@ sealed class ControlMessage {
                         TYPE_KEEP_SCREEN_ON -> KeepScreenOn(input.readBoolean())
                         TYPE_PLAYS_BEHIND -> PlaysBehind(input.readUTF())
                         TYPE_STOP_ONE -> StopOne(input.readUTF())
+                        TYPE_SETTINGS -> Settings(List(input.readUnsignedShort()) { input.readUTF() to input.readUTF() }.toMap())
+                        TYPE_LOG_PART -> {
+                            val name = input.readUTF()
+                            val offset = input.readInt()
+                            val last = input.readBoolean()
+                            val size = input.readInt()
+                            if (offset < 0 || size < 0 || size > MAX_LOG_PART) throw RelayProtocolException("log part of $size bytes at $offset")
+                            LogPart(name, offset, last, ByteArray(size).also { input.readFully(it) })
+                        }
+                        TYPE_LOG_TAKEN -> LogTaken(input.readUTF(), input.readInt(), input.readUTF())
                         else -> Unknown(type)
                     }
                 }
