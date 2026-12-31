@@ -26,6 +26,9 @@ class SessionMessageTest {
         )
         SessionMessage.WifiLinkMode.entries.forEach { roundTrip(SessionMessage.SetWifiMode(it)) }
         roundTrip(SessionMessage.SetWifiMode(SessionMessage.WifiLinkMode.SOURCE_HOTSPOT, "CarNet", "pässword1"))
+        SessionMessage.ConnectionMode.entries.forEach { roundTrip(SessionMessage.SetConnectionMode(it)) }
+        roundTrip(SessionMessage.ConnectionModes(SessionMessage.ConnectionMode.entries, SessionMessage.ConnectionMode.NATIVE))
+        roundTrip(SessionMessage.ConnectionModes(emptyList(), null))
         roundTrip(SessionMessage.NowPlaying("Nắng ấm xa dần", "Sơn Tùng", playing = true))
         roundTrip(SessionMessage.NowPlaying(""))
         roundTrip(SessionMessage.NowPlayingWanted(true))
@@ -45,6 +48,14 @@ class SessionMessageTest {
         assertEquals(SessionMessage.WifiConfig(listOf(SessionMessage.WifiLinkMode.COMMON_WIFI), null), config)
         val set = SessionMessage.decode(byteArrayOf(SessionMessage.TYPE_SET_WIFI_MODE.toByte(), 0, 99))
         assertEquals(SessionMessage.Other(SessionMessage.TYPE_SET_WIFI_MODE, 0, byteArrayOf(99)), set)
+    }
+
+    @Test
+    fun unknownConnectionModesAreIgnored() {
+        val modes = SessionMessage.decode(byteArrayOf(SessionMessage.TYPE_CONNECTION_MODES.toByte(), 0, 99, 2, 98, 2))
+        assertEquals(SessionMessage.ConnectionModes(listOf(SessionMessage.ConnectionMode.NATIVE), null), modes)
+        val set = SessionMessage.decode(byteArrayOf(SessionMessage.TYPE_SET_CONNECTION_MODE.toByte(), 0, 99))
+        assertEquals(SessionMessage.Other(SessionMessage.TYPE_SET_CONNECTION_MODE, 0, byteArrayOf(99)), set)
     }
 
     @Test

@@ -110,6 +110,15 @@ sealed class SessionMessage {
     data class SetWifiMode(val mode: WifiLinkMode, val ssid: String = "", val password: String = "") : SessionMessage()
 
     /**
+     * Source → head unit: the ways the source can reach the car phone. [current] is null when it uses one that is
+     * not in [supported]. Each has its own Wi-Fi links, so a [WifiConfig] follows a change.
+     */
+    data class ConnectionModes(val supported: List<ConnectionMode>, val current: ConnectionMode?) : SessionMessage()
+
+    /** Head unit → source: reach the car phone through [mode]; the source applies it and reconnects. */
+    data class SetConnectionMode(val mode: ConnectionMode) : SessionMessage()
+
+    /**
      * Relay Hub → source: whether anyone sees the source's picture. While it only plays behind another source
      * ([wanted] is false), it need not encode one; when it is wanted again, it goes on with a keyframe.
      */
@@ -165,6 +174,19 @@ sealed class SessionMessage {
 
         companion object {
             fun of(code: Int): WifiLinkMode? = entries.firstOrNull { it.code == code }
+        }
+    }
+
+    /** How the source and the car phone find each other. */
+    enum class ConnectionMode(val code: Int) {
+        /** The source connects to the head unit server that runs in the Android Auto app of the car phone. */
+        HEADUNIT_SERVER(1),
+
+        /** The car phone starts by itself: it hears of the network over Bluetooth. */
+        NATIVE(2);
+
+        companion object {
+            fun of(code: Int): ConnectionMode? = entries.firstOrNull { it.code == code }
         }
     }
 
@@ -274,6 +296,14 @@ sealed class SessionMessage {
                     out.writeByte(TYPE_SET_WIFI_MODE); out.writeByte(0); out.writeByte(mode.code)
                     out.writeUTF(ssid); out.writeUTF(password)
                 }
+                is ConnectionModes -> {
+                    out.writeByte(TYPE_CONNECTION_MODES); out.writeByte(0)
+                    out.writeByte(current?.code ?: 0)
+                    out.writeByte(supported.size); supported.forEach { out.writeByte(it.code) }
+                }
+                is SetConnectionMode -> {
+                    out.writeByte(TYPE_SET_CONNECTION_MODE); out.writeByte(0); out.writeByte(mode.code)
+                }
                 is Picture -> {
                     out.writeByte(TYPE_PICTURE); out.writeByte(if (wanted) FLAG_WANTED else 0)
                 }
@@ -317,6 +347,8 @@ sealed class SessionMessage {
         const val TYPE_NOW_PLAYING = 18
         const val TYPE_NOW_PLAYING_ART = 19
         const val TYPE_NOW_PLAYING_WANTED = 20
+        const val TYPE_CONNECTION_MODES = 21
+        const val TYPE_SET_CONNECTION_MODE = 22
 
         private const val HEADER = 2
         private const val FLAG_NIGHT = 1
@@ -402,6 +434,12 @@ sealed class SessionMessage {
                             WifiConfig(supported, current, credentialModes, input.readUTF())
                         }
                         TYPE_SET_WIFI_MODE -> WifiLinkMode.of(input.readUnsignedByte())?.let { SetWifiMode(it, input.readUTF(), input.readUTF()) } ?: other()
+                        TYPE_CONNECTION_MODES -> {
+                            val current = ConnectionMode.of(input.readUnsignedByte())
+                            // A mode this version does not know is left out of the list.
+                            ConnectionModes(List(input.readUnsignedByte()) { ConnectionMode.of(input.readUnsignedByte()) }.filterNotNull(), current)
+                        }
+                        TYPE_SET_CONNECTION_MODE -> ConnectionMode.of(input.readUnsignedByte())?.let(::SetConnectionMode) ?: other()
                         TYPE_PICTURE -> Picture(flags and FLAG_WANTED != 0)
                         TYPE_NOW_PLAYING_WANTED -> NowPlayingWanted(flags and FLAG_WANTED != 0)
                         TYPE_NOW_PLAYING -> NowPlaying(input.readUTF(), input.readUTF(), flags and FLAG_PLAYING != 0)
