@@ -74,7 +74,8 @@ sealed class ControlMessage {
     data class KeepScreenOn(val on: Boolean) : ControlMessage()
 
     /**
-     * The source that plays on, unseen, while another one has the screen; blank for none. Sent when a head unit's source
+     * The sources that run on, unseen, while another one has the screen, or whose apps are open on the phone, with commas
+     * between; blank for none. Sent when a head unit's source
      * starts and at every change, which also says that the hub takes [StopOne].
      */
     data class PlaysBehind(val sourceId: String) : ControlMessage()
@@ -107,6 +108,12 @@ sealed class ControlMessage {
 
     /** The hub has [size] bytes of the log file [name] now; [problem] is why it could not take the last piece, or blank. */
     data class LogTaken(val name: String, val size: Int, val problem: String = "") : ControlMessage()
+
+    /**
+     * The driver clears the phone's list of recent apps, but for the source in front. The hub answers with how many apps it
+     * [removed], or -1 when it could not.
+     */
+    data class ClearRecents(val removed: Int = 0) : ControlMessage()
 
     /** A log line from the phone, for testing while adb cannot reach it. Debug builds only. */
     data class Log(val origin: String, val line: String) : ControlMessage()
@@ -197,6 +204,9 @@ sealed class ControlMessage {
                 is LogTaken -> {
                     out.writeByte(TYPE_LOG_TAKEN); out.writeUTF(name); out.writeInt(size); out.writeUTF(problem)
                 }
+                is ClearRecents -> {
+                    out.writeByte(TYPE_CLEAR_RECENTS); out.writeInt(removed)
+                }
                 is Unknown -> throw IllegalStateException("cannot encode an unknown message")
             }
         }
@@ -221,6 +231,7 @@ sealed class ControlMessage {
         private const val TYPE_SETTINGS = 15
         private const val TYPE_LOG_PART = 16
         private const val TYPE_LOG_TAKEN = 17
+        private const val TYPE_CLEAR_RECENTS = 18
 
         /** The most bytes of a log file in one [LogPart]. */
         const val MAX_LOG_PART = 16 * 1024
@@ -278,6 +289,7 @@ sealed class ControlMessage {
                             LogPart(name, offset, last, ByteArray(size).also { input.readFully(it) })
                         }
                         TYPE_LOG_TAKEN -> LogTaken(input.readUTF(), input.readInt(), input.readUTF())
+                        TYPE_CLEAR_RECENTS -> ClearRecents(input.readInt())
                         else -> Unknown(type)
                     }
                 }

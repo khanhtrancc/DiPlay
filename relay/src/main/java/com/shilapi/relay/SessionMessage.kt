@@ -205,7 +205,9 @@ sealed class SessionMessage {
         VOICE(6), ANSWER(7), HANG_UP(8),
         KNOB_ROTATE_LEFT(9), KNOB_ROTATE_RIGHT(10), KNOB_SELECT(11), KNOB_BACK(12),
         KNOB_UP(13), KNOB_DOWN(14), KNOB_LEFT(15), KNOB_RIGHT(16),
-        HOME(17);
+        HOME(17),
+        /** The list of open apps; only the phone's own screen has one. */
+        RECENTS(18);
 
         companion object {
             fun of(code: Int): KeyAction? = entries.firstOrNull { it.code == code }

@@ -60,6 +60,8 @@ internal class RelayInputRouter(
             KeyAction.KNOB_LEFT -> target.sendKnob(AirPlayKnobState(x = -1))
             KeyAction.KNOB_RIGHT -> target.sendKnob(AirPlayKnobState(x = 1))
             KeyAction.HOME -> target.sendKnob(AirPlayKnobState(home = true))
+            // CarPlay has no such key.
+            KeyAction.RECENTS -> true
         }
     }
 

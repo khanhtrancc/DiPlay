@@ -56,6 +56,8 @@ class ControlMessageTest {
         )
         roundTrip(ControlMessage.LogTaken("session-1.log", 70_000, "no space"))
         assertEquals(listOf<Byte>(17, 0, 1, 'A'.code.toByte(), 0, 0, 0, 3, 0, 0), ControlMessage.LogTaken("A", 3).encode().toList())
+        roundTrip(ControlMessage.ClearRecents(-1))
+        assertEquals(listOf<Byte>(18, 0, 0, 0, 3), ControlMessage.ClearRecents(3).encode().toList())
         roundTrip(ControlMessage.Log("hub", "non-ASCII text: café, Ünïcode and emoji 🚗"))
     }
 
